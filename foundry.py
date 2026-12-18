@@ -184,7 +184,7 @@ def running_window():
     return None
 
 
-def open_display(windowed):
+def open_display(windowed, software_rendering=False):
     old = running_window()
     if old:
         return old
@@ -194,11 +194,13 @@ def open_display(windowed):
     if not browser:
         raise RuntimeError("Install Microsoft Edge or Google Chrome to open the display.")
     args = [str(browser), "--user-data-dir=" + str(RUNTIME/("display-"+browser.stem)), "--app=" + (ROOT/"index.html").as_uri(),
-            "--no-first-run","--no-default-browser-check","--disable-sync","--disable-extensions","--disable-gpu",
+            "--no-first-run","--no-default-browser-check","--disable-sync","--disable-extensions",
             "--disable-background-networking","--disable-background-mode","--disable-default-apps",
             "--disable-backgrounding-occluded-windows",
             "--disable-features=CalculateNativeWinOcclusion,Translate,msEdgeSidebarV2,msUndersideButton,msStartupBoost",
             "--noerrdialogs","--window-size=1280,780" if windowed else "--start-fullscreen"]
+    if software_rendering:
+        args.append("--disable-gpu")
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = 1
@@ -241,7 +243,7 @@ def collect(args):
     pool = ThreadPoolExecutor(1)
     pending, next_git, gitdata, gitday = None, 0, ({}, []), ""
     if not args.once:
-        pid, hwnd = open_display(args.windowed)
+        pid, hwnd = open_display(args.windowed, cfg.get("software_rendering") is True)
     awake = False
     check_paint = time.monotonic() + 3
     repairs = 0

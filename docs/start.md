@@ -26,6 +26,8 @@ The ignored `.runtime` directory holds the browser profile, current feed and dia
 
 Optional `local.json` settings `labels` and `groups` map folders to display names. `ignore` lists folders to skip. Scratch threads can be grouped by recent edit paths. T3's internal schema can change across versions.
 
+The display uses the browser's normal graphics acceleration. If a graphics driver has trouble painting the window, set `"software_rendering": true` in `local.json` and relaunch. This affects only the dedicated dashboard browser.
+
 ## Development
 
 - `python foundry.py --windowed` opens a smaller display.
