@@ -66,6 +66,19 @@
     return blend(blend(pad,wide,ease((age-3.05)/2.5)),normal(t,jobs),ease((age-9)/4.8))
   }
   let cue=null,observed=null,cut=-20;
+  const velocity=[0,0,0];
+  function dolly(old,target,dt){
+    // Critically damped tracking keeps velocity continuous when a new subject
+    // wins the shot. Clamp a distant target before solving the spring.
+    const frequency=5.6,decay=Math.exp(-frequency*dt);
+    return old.map((current,i)=>{
+      const range=[.28,106,64][i];
+      const offset=clamp(current-target[i],-range,range);
+      const k=velocity[i]+frequency*offset;
+      velocity[i]=(velocity[i]-frequency*k*dt)*decay;
+      return current-offset+(offset+k*dt)*decay
+    })
+  }
   function track(t,jobs,launch){
     if(launch>=0&&launch<13.8)return padShot(launch,t,jobs);
     let base=normal(t,jobs);
@@ -124,7 +137,8 @@
       }
       if(this.override)lens=this.override;
       if(this.clip)lens=compose(this.clip,t,jobs,(t%12)/12);
-      this.current=staticFrame||fixed?lens:blend(this.current,lens,1-Math.exp(-dt*3.5));
+      if(staticFrame||fixed){velocity.fill(0);this.current=lens}
+      else this.current=dolly(this.current,lens,dt);
       const [zoom,x,y]=this.current;
       const z=1+(zoom-1)*(h<435?.68:1);
       this.z=z;
@@ -136,6 +150,12 @@
       const next=(index+1)%3;
       const fade=this.place==="auto"?blendTime:0;
       this.location=worlds[fade>.5?next:index];
+      this.weatherMix=Math.abs(2*fade-1);
+      // A change of shift must not replace a ship in the middle of a lift.
+      const carrier=this.yard.port.ship;
+      if(staticFrame||this.hull==null||this.trip!==carrier.laps){
+        this.hull=this.location;this.trip=carrier.laps
+      }
       this.plane(0);
       const top=floor-h;
       c.fillStyle="#071321";c.fillRect(0,top,W,h);
@@ -187,11 +207,11 @@
           const v=(y+t*(.028+b*.041)*(close?1.8:1))%1;
           const px=(x+W+t*(snow?7:2)+Math.sin(t*(.7+b)+a)*14+(this.yard?.wind||0)*v+this.yard.port.air.burst*v*.72)%W;
           const py=floor-(ember?v:1-v)*h;
-          c.globalAlpha=(close?.86:.55)*Math.sin(Math.PI*v);
+          c.globalAlpha=(close?.86:.55)*Math.sin(Math.PI*v)*this.weatherMix;
           const size=close?2.5:b+.8;
           c.fillRect(px,py,size,ember?size*2:size)
         }else{
-          c.globalAlpha=(.45+.42*Math.sin(a+t*1.6))*(1-y);
+          c.globalAlpha=(.45+.42*Math.sin(a+t*1.6))*(1-y)*this.weatherMix;
           c.fillRect(x,floor-h+y*h*.6,b*1.8+.45,b*1.8+.45)
         }
       }

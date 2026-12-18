@@ -1,8 +1,8 @@
-# How a late shipment arrives early
+# Where the traffic comes from
 
 **Build the rules of the world. Leave room for the world to surprise you.**
 
-The little experiment in [replay.html](../replay.html) uses the same port, couriers, cargo and drawing code as the wall display. Two identical sample crews work for three simulated minutes. The second run gets a single gust at 6.5 seconds. It has no other advantage.
+The [short film](../replay.html) uses the port's own machines and couriers. Follow a blue cell through a shift. Its journey depends on what everyone else is doing.
 
 ![A carrier lowering a cell toward the shared quay](../assets/showcase/freight.webp)
 
@@ -40,21 +40,11 @@ The motion of a load comes from gravity, cable length, acceleration, wind and da
 
 The same air moves steam, streamers and birds. The same inventory drives a station's speed and glow. The camera watches for handoffs, waiting crews and launches. All of this remains on the same side-view stage.
 
-## Follow container 13
+## The handoff nobody assigned
 
-Open **[replay.html](../replay.html)** after extracting the folder. The film follows the marked blue cell. Both views start in the same state. The gust reaches the right-hand view alone.
+A blue cell comes down from the ship. A gust keeps it swinging, and the hoist holds it until the cable steadies. While the train waits, other work continues across the harbor. The supply signals at the far quay change. A different courier reaches the load. The late shipment can arrive first.
 
-| Handoff | Normal wind | One gust | Effect |
-| --- | ---: | ---: | ---: |
-| West quay | 8.80 s | 11.80 s | 3.00 s later |
-| Train | 10.85 s | 13.80 s | 2.95 s later |
-| East quay | 55.00 s | 57.75 s | 2.75 s later |
-| Courier pickup | 97.05 s | 96.20 s | 0.85 s earlier |
-| Workshop | 100.35 s | 99.65 s | **0.70 s earlier** |
-
-The turn happens at the east quay. In the first run, the cell waits 42.05 seconds for courier 3. In the second it waits 38.45 seconds for courier 4. That 3.60-second reduction more than covers the delay. The gust also affects the other traffic. One experiment establishes what happened in this seed. It cannot show that wind usually helps.
-
-During the last pickup, the ring around the courier reveals its sensing distance. The lights show nearby supply and demand signals. A warm locator follows the cell. The film skips quiet stretches of travel. The table uses simulation time.
+Both crews follow the same rules. Neither knows which container the camera is watching. The animation makes the outcome visible. The [reproducible experiment](../experiment.js) and [test suite](../tests/simulation.test.js) keep the underlying journey inspectable.
 
 ## How to build more of this
 

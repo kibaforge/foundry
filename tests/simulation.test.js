@@ -123,3 +123,14 @@ test("the film measures the published handoffs in both runs",()=>{
   assert.notEqual(normal.carrier,gust.carrier);
   assert.ok(gust.wait>normal.wait)
 });
+
+test("drawing between port ticks never advances the physical model or interpolates a wrap",()=>{
+  const y=make();
+  y.advance(8);
+  const p=y.port,before=structuredClone(p),view=p.sample(.5);
+  assert.equal(view.rail.x,(p.rail.x+p.rail.lastX)/2);
+  assert.equal(view.ship.lift.post,view.posts[0]);
+  assert.deepEqual(structuredClone(p),before);
+  p.ship.lastX=1320;p.ship.x=-158;
+  assert.equal(p.sample(.25).ship.x,-158)
+});

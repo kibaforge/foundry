@@ -381,7 +381,33 @@
       }
     }
 
+    // State advances at 20 Hz. Keep the previous physical sample for the
+    // presentation layer, including suspended freight and articulated motion.
+    remember(v){
+      v.lastX=v.x;v.lastY=v.y;
+      if(v.lift)v.lift.was=v.lift.f;
+      if(v.bob!==undefined)v.lastBob=v.bob
+    }
+    sample(alpha=1){
+      if(alpha>=1||!this.tick)return this;
+      const frame=Object.create(this);
+      const mix=(a,b)=>a==null||Math.abs(a-b)>290?b:a+(b-a)*alpha;
+      const body=v=>{
+        const a=Object.create(v);
+        a.x=mix(v.lastX,v.x);a.y=mix(v.lastY,v.y);
+        if(v.bob!==undefined)a.bob=mix(v.lastBob,v.bob);
+        if(v.lift)a.lift={...v.lift,f:mix(v.lift.was,v.lift.f)};
+        return a
+      };
+      frame.rail=body(this.rail);frame.ship=body(this.ship);
+      frame.traffic=[frame.rail,frame.ship];
+      frame.motes=this.motes.map(body);frame.birds=this.birds.map(body);
+      return frame
+    }
     advance(yard,site){
+      for(const v of this.traffic)this.remember(v);
+      for(const v of this.motes)this.remember(v);
+      for(const v of this.birds)this.remember(v);
       this.tick++;this.t=this.tick*step;
       this.air.advance(this.t,site);
       this.impulse*=.96;

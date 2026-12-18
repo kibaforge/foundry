@@ -253,7 +253,7 @@
     const px=post.x-20+slot%3*20,py=post.y-13*Math.floor(slot/3);
     const railSlot=out?0:v.pack.length;
     const rx=v.x+(railSlot%2?10:-10),ry=294-14*Math.floor(railSlot/2);
-    const [a,b]=air?lens.anchor(v.x,lens.flight()[1]+(lens.location==="glacier"?43:24),.40,.82):[px,py];
+    const [a,b]=air?lens.anchor(v.x,lens.flight()[1]+(lens.hull==="glacier"?43:24),.40,.82):[px,py];
     const bottom=air?py:ry;
     const u=air?f:1-f;
     const x=a+((air?px:rx)-a)*u+Math.sin(v.sway)*(bottom-b)*u,y=b+(bottom-b)*u;
@@ -431,6 +431,7 @@
       line(px-1,py-1,xx-1,yy-1,dark,6);line(px,py,xx,yy,j>9?fur.w:j%4===1?fur.n:fur.o,4);px=xx;py=yy
     }
     for(let pass=0;pass<2;pass++)cat.forEach((s,j)=>[...s].forEach((v,i)=>{
+
       if(!fur[v])return;
       const yy=j>10?287:y;
       const px=x+2*i+(j<11?look:0),py=yy+2*j+(j<3&&wake>.68?2:0);
@@ -550,15 +551,109 @@
     if(Math.sin(t*4)>0){r(x-92,y-36,3,2,red);glow(x-90,y-35,7,red)}
   }
   let ignition=-90;
+  const optical=(v)=>Math.max(0,Math.min(1,v));
+  // Light from the engine reaches the haze, the steelwork and the near lens.
+  // Each rail lamp has an independent delay and a local reserve.
+  function exposure(s,near){
+    if(s<0||s>10.4)return;
+    const f=Math.max(0,s-2),x=674+1.5*f*f*f,y=309-20*f*f;
+    const power=optical(s/1.48)*optical((6.8-s)/1.95);
+    const thrust=power*(.94+.035*Math.sin(39*s)+.025*Math.cos(51*s));
+    if(!near){
+      const reach=148+219*power;
+      if(thrust>.025){
+        glow(x,y,reach,amber,.54*thrust);
+        glow(x,y-3,119,sun,.63*thrust)
+      }
+      // Cones soften with height and track the airborne heat source.
+      for(const px of [8,262,881,1146]){
+        const onset=optical((s-.22-Math.abs(px-674)/680)*1.45)*optical((7.3-s)/1.72);
+        if(!onset)continue;
+        const apex=286,aim=x+(px-576)*.15+Math.sin(s*1.2+px)*51;
+        const reach=Math.min(34,y-87);
+        const cone=c.createLinearGradient(0,apex,0,reach);
+        cone.addColorStop(0,"#ffc874");cone.addColorStop(.5,"#ffdcaa66");cone.addColorStop(1,"#ffeac900");
+        c.save();c.globalCompositeOperation="lighter";c.globalAlpha=.29*onset;c.fillStyle=cone;
+        c.beginPath();c.moveTo(px-3,apex);c.lineTo(aim-64,reach);c.lineTo(aim+64,reach);c.lineTo(px+3,apex);c.fill();c.restore()
+      }
+      return
+    }
+    const shipWind=yard.port.air.prevailing;
+    for(let j=0;j<48;j++){
+      const x0=j*24+12,at=s-Math.abs(x0-674)/330;
+      if(at<0)continue;
+      const a=optical(at*6)*optical((5-at)*.76);
+      const ripple=Math.exp(-((at-1.96)**2)*4.8);
+      const level=a*(.3+.7*ripple);
+      if(level<.01)continue;
+      const light=j%4?gold:sun;
+      c.globalAlpha=level;
+      r(x0-10,339,19,2,light);r(x0,345,3,7,light);c.globalAlpha=1;
+      glow(x0,326,66,amber,level*.37);
+      if(ripple>.02){
+        const u=at-1.4;
+        for(let i=0;i<5;i++){
+          const d=u*(19+i*9);
+          c.globalAlpha=ripple;
+          r(x0+Math.cos(i*2.7+j)*14+shipWind*u,334-d+u*u*14,1+i%2,2+i%3,i%2?gold:sun)
+        }
+        c.globalAlpha=1
+      }
+    }
+    if(thrust<=0)return;
+    const flash=thrust*(.24+.66*Math.exp(-((s-2.25)**2)*2.3));
+    c.save();c.translate(x,y+9);c.scale(1,.031);
+    glow(0,0,416,amber,flash);glow(0,0,235,white,flash*.64);c.restore();
+    glow(x,y+9,83,sun,thrust*.62)
+  }
+  function bloom(t,s){
+    // Fragments inherit local wind. Different drag and mass separate a hot
+    // core from a slower shell that opens into smaller secondary showers.
+    const rise=clamp((lens.height-385)*.46,0,169);
+    const wind=yard.port.air.prevailing;
+    for(const [a,b,when,col,strength] of [
+      [718,108-rise,4.96,amber,1.5],[370,139-rise*.86,5.57,mint,1.17],
+      [904,127-rise*.82,6.03,gold,1.14],[547,109-rise*.72,6.62,sky,1.11],
+      [235,147-rise*.62,7.08,amber,.83]
+    ]){
+      const v=s-when;if(v<0||v>2.88)continue;
+      const onset=optical(v*8);
+      glow(a,b,280*strength,col,.39*onset*Math.exp(-2.1*v));
+      glow(a,b,96*strength,white,.91*onset*Math.exp(-5*v));
+      for(let j=0;j<96;j++){
+        const ang=j*2.39996+.14*Math.sin(j),shell=j%3===0;
+        const drag=shell?1.21:1.67;
+        const mag=strength*(shell?118:43+(j*73%81)),vx=Math.cos(ang)*mag,vy=Math.sin(ang)*mag;
+        const life=(shell?2.7:1.34+(j*17%13)*.085);
+        if(v>life)continue;
+        const fx=dt=>(1-Math.exp(-dt*drag))/drag;
+        const gravity=17.2;
+        const d=fx(v),u=Math.max(0,v-.072),tail=fx(u);
+        const px=a+vx*d+wind*(v-d),py=b+vy*d+gravity*v*v;
+        const bright=optical((life-v)*1.6)*onset;
+        c.globalAlpha=bright*(.72+.24*Math.cos(t*8+j));
+        line(px,py,a+vx*tail+wind*(u-tail),b+vy*tail+gravity*u*u,shell?sun:col,shell?2.25:1.46);
+        if(shell&&j%6===0&&v>.88){
+          const time=v-.88,radius=fx(time)*25;
+          for(let q=0;q<5;q++){
+            const theta=ang+q*1.2566;
+            r(px+Math.cos(theta)*radius,py+Math.sin(theta)*radius,1.6,2,col)
+          }
+        }
+        if(shell&&j%6===0)glow(px,py,9,col,bright*.62)
+      }
+      c.globalAlpha=1
+    }
+  }
   function launch(t){
     const s=t-ignition;
     if(s<0||s>10)return;
     const f=Math.max(s-2,0),x=674+1.5*f*f*f,y=309-Math.pow(f,2)*20;
     const rise=Math.min(1,s*1.5);
-    if(s<6){
+    if(s<10){
       for(let j=1;j<=64;j++){
         const v=Math.max(0,f-j*.031),a=674+1.5*v*v*v,b=309-v*v*20;
-        c.globalAlpha=(1-j/65)*Math.min(1,f+.12);
+        c.globalAlpha=(1-j/65)*Math.min(1,f+.12)*optical(10-s);
         ellipse(a+Math.sin(j+s*6)*j*.13,b,2+Math.round(j*.16),3+Math.round(j*.2),j<6?sun:j<16?amber:"#e2b79a")
       }
       c.globalAlpha=1;
@@ -575,16 +670,7 @@
       r(-4,-16,9,16,white);ellipse(0,-30,4,4,deep);ellipse(0,-30,2,2,aqua);
       r(-6,1,13,4,dark);r(-4,5,9,12+5*Math.cos(t*17),sun);glow(0,8,32,amber,.93);c.restore()
     }
-    for(const [a,b,when,col] of [[746,120,5.05,gold],[407,137,5.7,mint],[897,158,6.1,red],[612,112,6.7,sky],[260,124,7.1,amber]]){
-      const v=s-when;if(v<0||v>2.35)continue;
-      const d=62*(1-Math.exp(-1.75*v));
-      for(let j=0;j<87;j++){
-        const ang=j*2.4,k=(.38+(j*17%49)/70),vx=Math.cos(ang)*k,vy=Math.sin(ang)*k;
-        c.globalAlpha=Math.min(1,(2.35-v)*.73)*(.75+.24*Math.cos(t*13+j));
-        line(a+vx*d,b+vy*d+9*v*v,a+vx*d*.91,b+vy*d*.91+8*v*v,col,2)
-      }
-      c.globalAlpha=1;glow(a,b,70,col,.7*Math.exp(-3*v))
-    }
+    bloom(t,s)
   }
   // Each project gets a pair of stations. Drones ferry parts between them.
   // A stalled line parks its drone and raises a large amber distress beacon.
@@ -725,13 +811,20 @@
     c.globalAlpha=1;
     if(yard.heat>.04)glow(576,266,36,gold,yard.heat*.55)
   }
-  function draw(t){
-    const fixed=!motion&&!preview;
+  function draw(t,alpha=null){
     advance(t);
+    const model=yard.port;
+    const fraction=(yard.frames%3+yard.bank*60)/3;
+    yard.port=model.sample(alpha??clamp(fraction,0,1));
+    try{paint(t)}finally{yard.port=model}
+  }
+  function paint(t){
+    const fixed=!motion&&!preview;
     lens.start(c,t,jobs,t-ignition,fixed,preview);
+    lens.plane(1);exposure(t-ignition,false);
     lens.plane(.40);
     if(lens.location==="ember")cableCars(t);
-    if(lens.location==="glacier")airship(t);
+    if(lens.hull==="glacier")airship(t);
     else freighter(t);
     lens.plane(.61);c.drawImage(haze,0,0);
     lens.plane(.82);cargo(t);current(t);
@@ -747,11 +840,11 @@
     for(let x=0;x<W;x+=13)r(x+(active?yard.conveyor%13:0),338,6,2,mid);
     for(const x of [8,221,461,686,923,1136])glow(x,303,21,gold,.48);
     supervisor(t);
-    launch(t);
+    launch(t);exposure(t-ignition,true);
     const [x,y]=lens.point(576,305);
     pet.style.left=(100*x)+"%";pet.style.top=(100*y)+"%";
     pet.style.transform="translate(-50%,-50%) scale("+lens.z+")";
-    lens.plane(.53);if(lens.location!=="ember")skyTraffic(t);
+    lens.plane(.53);skyTraffic(t);
     lens.plane(1);lens.weather(true);
     const place=document.getElementById("place");
     if(place&&place.textContent!==shortNames[lens.location])place.textContent=shortNames[lens.location];
@@ -762,34 +855,40 @@
     c.globalAlpha=1;
     paintPortraits(t)
   }
-  let frame=0, last=0, timer=0, preview=false;
-  function loop(){
+  let frame=0,last=0,due=0,preview=false;
+  function loop(n){
     if(document.hidden||!motion)return;
-    const n=performance.now();
-    time+=Math.min(.18,(n-last)/1000);last=n;draw(time);
-    const interval=(active||time-ignition<13)?1000/24:1000/11;
-    timer=setTimeout(()=>frame=requestAnimationFrame(loop),Math.max(0,interval-8-(performance.now()-n)))
+    // Lock to whole refreshes. Retain fractional time on high-refresh panels.
+    if(n+1.5>=due){
+      const step=1000/30;
+      time+=clamp((n-last)/1000,0,.18);last=n;
+      due=Math.max(due+step,n+step*.58);
+      draw(time)
+    }
+    frame=requestAnimationFrame(loop)
   }
   function run(){
-    clearTimeout(timer);cancelAnimationFrame(frame);
-    last=performance.now();draw(time);if(motion&&!document.hidden)loop()
+    cancelAnimationFrame(frame);
+    last=performance.now();due=last+1000/30;draw(time);
+    if(motion&&!document.hidden)frame=requestAnimationFrame(loop)
   }
   window.mill={
     findFreight,
-    inspect(world){
-      preview=true;motion=false;clearTimeout(timer);cancelAnimationFrame(frame);
+    inspect(world,alpha=1){
+      preview=true;motion=false;cancelAnimationFrame(frame);
       yard=world;lens.yard=world;jobs=world.lines.map(l=>l.job);
       active=jobs.length;lines=["on","on","on","on"];
-      time=previousTime=world.clock;draw(time)
+      time=previousTime=world.clock;draw(time,alpha)
     },
     moving(){return motion},
     yard(){return yard},
+
     launch(){if(time-ignition>10){ignition=time;yard.port.impulseAt(674,259,44)}},
     gust(){yard.port.impulseAt(576,184,100)},
     set(states,move,workers=[]){
       lens.changed(jobs,workers,time);
       jobs=workers;yard.sync(jobs);lines=states;active=states.filter(x=>x==="on"||x==="wait").length;
-      if(motion!==move){motion=move;run()}else draw(time)
+      if(motion!==move){motion=move;run()}else if(!motion)draw(time)
     },
     frame(t){preview=true;motion=false;time=t;run()},
     portraits(list){portraits=Array.from(list);paintPortraits(time)},

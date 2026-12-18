@@ -27,7 +27,7 @@ Watch your agents work from across the room.
 </tr>
 </table>
 
-## A late shipment arrives early
+## Under a ringed sky
 
 ![An orbital carrier passes in front of a vast ringed planet](assets/showcase/orbit.webp)
 
@@ -38,11 +38,7 @@ Watch your agents work from across the room.
 </tr>
 </table>
 
-A gust delayed the first landing by three seconds. At the far quay, a different courier reached the load first. The workshop got its delivery **0.7 seconds early**.
-
-[The story of container 13](docs/inside-the-port.md)
-
-## The weather has a job to do
+## Into the ice
 
 ![Snow sweeps through a mountain pass as a bright airship descends under the northern lights](assets/showcase/glacier.webp)
 
@@ -53,7 +49,7 @@ A gust delayed the first landing by three seconds. At the far quay, a different 
 </tr>
 </table>
 
-## A whole shift in motion
+## Above the lava
 
 ![Gondolas crossing a valley of glowing lava while machinery works on the deck below](assets/showcase/ember.webp)
 

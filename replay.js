@@ -14,26 +14,31 @@
   let runs=reset(),notes,edit=0,frame=0,last=-1,cut=-1,inView=true;
   director.configure(false,"orbit");
   director.override=[1,576,215];mill.inspect(runs[0].yard);
+  const dissolve=document.createElement("canvas");
+  dissolve.width=w;dissolve.height=h;
+  const previous=dissolve.getContext("2d");
+  let changing=false;
   const foil=(a,b)=>a.stops.find(e=>e.stage===b).tick/20;
   function script(){
     const [a,b]=notes;
-    const landing=foil(b,"west")-foil(a,"west"),lead=foil(a,"works")-foil(b,"works");
+    const early=foil(b,"works")<foil(a,"works");
     return [
       // Shot length, first and last simulated seconds, lens, caption.
-      [4.5,.9,5.8,"establish","One blue cell. Two identical ports."],
+      [4.5,1.3,5.8,"establish","Follow the blue cell."],
       [4.2,5.8,9.9,"quay","One gust sets the cable swinging."],
-      [4.1,9.9,14,"quay","The load lands "+landing.toFixed(0)+" seconds late."],
+      [4.1,9.9,14,"quay","The crane waits for the load to settle."],
       [4.3,16,23.1,"rail","The train leaves when the berth clears."],
-      [4.2,52.6,58.2,"east","At the far quay, the cell waits."],
-      [5.3,90.8,96.1,"sense","Couriers follow nearby signs of demand."],
-      [4.2,96.1,98.6,"pass","A different courier gets there first."],
-      [3.2,98.6,100.48,"pass","The late load arrives "+Math.abs(lead).toFixed(1)+" seconds "+(lead>0?"early.":"late.")],
-      [2.8,100.48,103,"out","Same rules. A different journey."]
+      [4.2,52.6,58.2,"east","Across the port, the workshop needs power."],
+      [5.3,90.8,96.1,"sense","Each courier senses only what’s nearby."],
+      [4.2,96.1,98.6,"pass","A different courier finds the cell."],
+      [3.2,98.6,100.48,"pass",early?"The late shipment arrives first.":"The workshop receives its delivery."],
+      [4.4,100.48,104.8,"out",""]
     ]
   }
   function paint(run,side,t,shot,phase){
-    sim.advance(run,Math.floor(t*20+.00001));
-    mill.inspect(run.yard);
+    const tick=Math.ceil(t*20);
+    sim.advance(run,tick);
+    mill.inspect(run.yard,clamp(1+t*20-tick,0,1));
     const {port}=run.yard;
     const target=mill.findFreight(run.id);
     const split=["quay","east","sense","pass"].includes(shot);
@@ -51,7 +56,10 @@
       cx=mix((courier.x+cell)*.5,cell,progress)+8;
       cy=222;zoom=2.38+1.13*progress
     }
-    if(shot==="out"){cx=mix(1000,576,phase);cy=mix(210,60,phase);zoom=1.68-.68*phase}
+    if(shot==="out"){
+      const pull=ease(phase/.7);
+      cx=mix(1000,576,pull);cy=mix(210,60,pull);zoom=1.68-.68*pull
+    }
     const cw=1152*width/w/zoom,ch=648/zoom;
     const x0=clamp(cx-cw/2,0,1152-cw),y0=clamp(cy-ch/2,-264,384-ch);
     const scale=h/ch;
@@ -93,26 +101,46 @@
     }
     ctx.restore()
   }
-  let shots;
+  let shots,leadIn=sim.start(false);
   function show(seconds){
     let q=seconds,index=0;
     while(index<shots.length-1&&q>=shots[index][0])q-=shots[index++][0];
     const [length,t0,t1,lens,caption]=shots[index];
     const t=mix(t0,t1,q/length);
-    if(t*20<runs[0].tick)runs=reset();
+    if(Math.ceil(t*20)<runs[0].tick){
+      runs=reset();
+      if(index===0&&leadIn.tick<=Math.ceil(t*20))runs[0]=leadIn;
+      leadIn=sim.start(false)
+    }
     const double=["quay","east","sense","pass"].includes(lens);
-    if(cut!==index){cut=index;words.textContent=caption;labels.hidden=!double}
+    if(cut!==index){
+      changing=cut>=0&&index!==0&&shots[cut][3]!==lens;
+      if(changing)previous.drawImage(canvas,0,0);
+      cut=index;words.textContent=caption;labels.hidden=!double
+    }
+    words.style.opacity=caption?ease(q/.39)*ease((length-q)/.45):0;
+    labels.style.opacity=changing?ease(q/.45):1;
     paint(runs[0],0,t,lens,ease(q/length));
     if(double){
       paint(runs[1],1,t,lens,ease(q/length));
       ctx.fillStyle="#f4cc93";ctx.fillRect(w/2-1,0,2,h)
+    }
+    if(changing&&q<.42){
+      ctx.globalAlpha=1-ease(q/.42);ctx.drawImage(dissolve,0,0);ctx.globalAlpha=1
+    }
+    if(lens==="out"&&length-q<1.3){
+      // The final wide shot rolls into the first with a live pre-roll.
+      const first=1.3-(length-q);
+      if(Math.ceil(first*20)<leadIn.tick)leadIn=sim.start(false);
+      sim.advance(leadIn,Math.ceil(first*20));mill.inspect(leadIn.yard);
+      ctx.globalAlpha=ease(first/1.3);ctx.drawImage(source,0,0,w,h);ctx.globalAlpha=1
     }
   }
   let duration=0;
   function play(now){
     if(document.hidden||!inView)return;
     if(last<0)last=now;
-    if(now-last>=1000/24-1){
+    if(now-last>=1000/30-1){
       edit=(edit+Math.min(.13,(now-last)/1000))%duration;
       last=now;show(edit)
     }
