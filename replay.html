@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; connect-src 'none'; base-uri 'none'">
+<title>foundry · One container, two journeys</title>
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="replay.css">
+</head>
+<body>
+<main id="port-study">
+  <img id="replaySky" src="assets/orbit.png" alt="" hidden>
+  <div class="stage">
+    <canvas id="mill" aria-hidden="true"></canvas>
+    <span id="cat" hidden></span>
+    <canvas id="movie" width="1440" height="810" role="img" aria-label="The same cargo passes from a carrier to a train and then to a courier, once with and once without a gust."></canvas>
+    <div class="legends" hidden><span>Normal wind</span><span>One gust</span></div>
+    <div class="caption"></div>
+  </div>
+</main>
+<script src="port.js"></script>
+<script src="yard.js"></script>
+<script src="director.js"></script>
+<script src="factory.js"></script>
+<script src="experiment.js"></script>
+<script src="replay.js"></script>
+</body>
+</html>

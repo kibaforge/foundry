@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 488 90" role="img" aria-label="foundry">
+  <defs>
+    <linearGradient id="enamel" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff1c8"/><stop offset=".37" stop-color="#ffd58c"/>
+      <stop offset=".38" stop-color="#ffb05b"/><stop offset=".72" stop-color="#ff984a"/><stop offset="1" stop-color="#fa7143"/>
+    </linearGradient>
+    <path id="letters" fill-rule="evenodd" d="
+      M97 69V39H88V27H97V18L106 9H134V21H115L111 25V27H132V39H111V69Z
+      M137 36L147 26H175L185 36V59L175 69H147L137 59Z
+      M151 41V54L154 57H168L171 54V41L168 38H154Z
+      M193 26H207V54L210 57H226V26H240V69H203L193 59Z
+      M249 26H286L296 36V69H282V41L279 38H263V69H249Z
+      M305 36L315 26H338V9H352V69H315L305 59Z
+      M319 41V54L322 57H338V38H322Z
+      M361 26H375V31L380 26H397V40H379L375 44V69H361Z
+      M405 26H419V51L423 55H438V26H452V72L442 82H411V70H434L438 66H416L405 55Z"/>
+  </defs>
+  <g stroke-linejoin="round">
+    <use xlink:href="#letters" y="3" fill="#934129" stroke="#0c2231" stroke-width="5"/>
+    <use xlink:href="#letters" fill="url(#enamel)" stroke="#0c2231" stroke-width="1.5"/>
+    <g transform="translate(11 7) scale(1.48)" stroke="#102535" stroke-width="1.6">
+      <path fill="#ffb353" d="M3 15 16 2h31L36 13H19l-5 5v13L3 42z"/>
+      <path fill="#ff7442" d="M18 21l4-4h15L27 27h-2v7L14 45V25z"/>
+      <path fill="#ffd18e" d="M29 37l8-8v8l-8 8z"/>
+    </g>
+  </g>
+  <g fill="#ff9e50">
+    <path d="M460 16h5v5h-5zM473 28h4v4h-4zM469 5h3v3h-3z"/>
+  </g>
+</svg>

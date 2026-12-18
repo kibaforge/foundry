@@ -2,9 +2,19 @@
 (() => {
   "use strict";
   const W=1152,H=384, floor=337, stations=[124,376,776,1028];
+  const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
   const canvas=document.querySelector("#mill");
-  canvas.width=W; canvas.height=H;
-  const front=canvas.getContext("2d",{alpha:true});
+  const lens=window.director;
+  const front=canvas.getContext("2d",{alpha:false});
+  const pet=document.querySelector("#cat");
+  const shortNames={orbit:"Orbital docks",glacier:"Ice station",ember:"Ember range"};
+  function resize(){
+    const size=canvas.getBoundingClientRect();
+    if(!size.width||!size.height)return;
+    lens.height=Math.max(325,Math.min(840,Math.round(W*size.height/size.width)));
+    canvas.width=W*1.5;canvas.height=Math.round(lens.height*1.5)
+  }
+  resize();
   let c=front, seed=38, time=0, lines=[], active=0, motion=true;
   const dark="#08111c", deep="#101e2c", steel="#203547", mid="#375269", high="#65859a",
     sky="#9ec2cb", amber="#f59936", sun="#ffe29e", oxide="#a84725", gold="#fcb648",
@@ -178,14 +188,159 @@
     r(x-5,y-9,10,2,col);r(x-3,y-10,2,9,mid);r(x+2,y-10,2,9,mid);
     r(x-1,y-5,2,2,sun)
   }
+  const palletColors=[gold,"#78caff",mint,"#ff9575"];
+  function cell(x,y,p,size=1){
+    const col=palletColors[p.id%4];
+    c.save();c.translate(Math.round(x),Math.round(y));c.scale(size,size);
+    block(-9,-8,18,13,deep,high);r(-7,-6,14,9,col);r(-5,-5,10,7,steel);
+    r(-6,-5,1,7,white);r(5,-5,1,7,dark);
+    for(let j=0;j<3;j++)if(p.id&(1<<j))r(-4+j*3,-4,2,5,col);
+    r(-9,3,18,2,mid);r(-7,4,3,1,sun);r(4,4,3,1,sun);c.restore()
+  }
   function cargo(t){
-    const dx=((t*45+662)%1850)-360;
+    const port=yard.port,v=port.rail,dx=v.x-198;
     for(let i=0;i<5;i++){
       const x=dx+i*57;
-      block(x,305,55,5,steel,mid);block(x+2,289,51,16,i===4?oxide:steel,i===4?gold:high);
-      if(i===4){windows(x+8,293,8);block(x+49,296,6,9,amber,sun);glow(x+55,301,12,sun)}
-      else{for(let a=0;a<11;a++)r(x+6+a*4,292,2,10,deep);r(x+5,298,43,1,oxide)}
-      for(let j of [5,42])ellipse(x+j,309,3,3,dark)
+      block(x,305,55,5,steel,mid);
+      if(i===3){
+        block(x+2,300,51,5,mid,high);
+        for(const k of [-23,20])block(v.x+k,282,4,18,oxide,amber);
+        stripes(x+5,301,44);
+        for(const [j,p] of v.pack.entries())cell(v.x+(j%2?10:-10),294-14*Math.floor(j/2),p,1.05)
+      }else{
+        block(x+2,289,51,16,i===4?oxide:steel,i===4?gold:high);
+        if(i===4){
+          windows(x+8,293,8);block(x+49,296,6,9,amber,sun);
+          const light=v.alert?gold:v.v<.1?mint:sun;
+          glow(x+55,301,14,light,.67);r(x+52,297,3,4,light);
+          const strength=clamp(v.heat*4,0,1);
+          if(strength>.02)glow(x+20,306,32,amber,strength);
+          c.globalAlpha=.095;
+          c.fillStyle=light;c.beginPath();c.moveTo(x+55,299);c.lineTo(x+178,283);c.lineTo(x+178,314);c.fill();
+          c.globalAlpha=1
+        }else{
+          for(let a=0;a<11;a++)r(x+6+a*4,292,2,10,deep);
+          r(x+5,298,43,1,oxide)
+        }
+      }
+      for(const j of [5,42]){
+        ellipse(x+j,309,3,3,dark);
+        r(x+j+Math.sin(v.roll*.24)*2,309+Math.cos(v.roll*.24)*2,1,1,high)
+      }
+    }
+    for(const s of port.posts){
+      const {x,y}=s;
+      const col=v.station===s&&v.alert?gold:s.busy?mint:sky;
+      for(const k of [-1,1]){
+        const a=x+k*32;
+        block(a-2,y+8,5,79,deep,mid);
+        line(a,y+51,a-k*32,y+13,steel,3);line(a,y+51,a-k*32,y+13,high);
+        block(a-4,y-7,9,16,steel,high);r(a-2,y-5,5,5,col);
+        if(s.busy||v.alert)glow(a,y-3,17,col,.62+.24*Math.sin(4*t))
+      }
+      block(x-37,y+6,74,9,steel,high);stripes(x-32,y+9,64,amber);
+      for(const [i,p] of s.pack.entries())cell(x-20+i%3*20,y-13*Math.floor(i/3),p,.96);
+      r(x-19,y+16,38,2,deep);
+      for(let k=0;k<7;k++)r(x-17+k*5,y+16,3,2,k<s.pack.length?col:mid);
+      if(s.busy)glow(x,y+8,35,col,.36)
+    }
+    for(const carrier of port.traffic)hoist(carrier)
+  }
+  function suspension(v){
+    const {post,f,out}=v.lift;
+    const air=v===yard.port.ship;
+    const slot=post.pack.length;
+    const px=post.x-20+slot%3*20,py=post.y-13*Math.floor(slot/3);
+    const railSlot=out?0:v.pack.length;
+    const rx=v.x+(railSlot%2?10:-10),ry=294-14*Math.floor(railSlot/2);
+    const [a,b]=air?lens.anchor(v.x,lens.flight()[1]+(lens.location==="glacier"?43:24),.40,.82):[px,py];
+    const bottom=air?py:ry;
+    const u=air?f:1-f;
+    const x=a+((air?px:rx)-a)*u+Math.sin(v.sway)*(bottom-b)*u,y=b+(bottom-b)*u;
+    return {a,b,x,y}
+  }
+  function hoist(v){
+    if(!v.lift)return;
+    const {p}=v.lift,{a,b,x,y}=suspension(v);
+    for(const k of [-1,1]){
+      line(a+k*10,b,x+k*9,y-6,dark,2);line(a+k*10,b,x+k*9,y-6,high);
+      block(x+k*10-2,y-9,4,11,oxide,gold)
+    }
+    block(a-13,b-2,27,5,steel,high);stripes(a-12,b,24);
+    c.save();c.translate(x,y);c.rotate(-v.sway*.68);
+    cell(0,0,p,1.22);glow(0,0,23,palletColors[p.id%4],.35);c.restore()
+  }
+  function findFreight(id){
+    const port=yard.port;
+    for(const v of port.traffic)if(v.lift?.p.id===id){
+      const {x,y}=suspension(v);return lens.point(x,y,.82)
+    }
+    for(const s of [...port.sites,...port.traffic,...port.motes]){
+      const i=s.pack.findIndex(cell=>cell.id===id);
+      if(i<0)continue;
+      if(s===port.ship)return lens.point(s.x,lens.flight()[1]+17,.40);
+      if(s===port.rail)return lens.point(s.x+(i%2?10:-10),294-14*Math.floor(i/2),.82);
+      if(s.rail)return lens.point(s.x-20+i%3*20,s.y-13*Math.floor(i/3),.82);
+      return lens.point(s.x,s.y+8,.82)
+    }
+    return null
+  }
+  function current(t){
+    const port=yard.port;
+    // Vane and streamers sample the same local flow as a passing courier.
+    for(const [x,y] of [[259,255],[878,245]]){
+      const a=port.air.sample(x,y);
+      const pull=Math.tanh(a.wind*.056);
+      line(x,y+16,x,y-20,mid,2);r(x-1,y-21,3,3,gold);
+      let px=x,py=y-18;
+      for(let i=0;i<7;i++){
+        const tx=px+pull*3.7+Math.sin(t*6+i)*.52;
+        const ty=py+(1-Math.abs(pull))*2.35+Math.sin(t*7+i*1.45)*.9+a.lift*.013;
+        line(px,py,tx,ty,i%2?white:amber,4.5-i*.42);
+        px=tx;py=ty
+      }
+    }
+    // Service craft make their own routes. A light travels with the item.
+    for(const b of port.motes){
+      const {x,y,pack}=b,lit=pack.length,paint=lit?palletColors[pack[0].id%4]:sky;
+      for(let i=1;i<b.streak.length;i++){
+        c.globalAlpha=(lit?.43:.16)*i/b.streak.length;
+        line(...b.streak[i-1],...b.streak[i],paint,lit?1.6:1)
+      }
+      c.globalAlpha=1;
+      c.save();c.translate(x,y);c.rotate(.003*b.vx);
+      for(const k of [-1,1]){
+        r(k*7-3,-3,6,2,deep);r(k*7-2,-1,4,3,mid);r(k*7-1,2,2,2,paint)
+      }
+      block(-5,-4,10,7,steel,high);r(-3,-3,6,2,paint);
+      r(Math.sign(b.vx)*4-1,-1,2,2,white);
+      if(lit){
+        line(-4,2,-3,6,dark);line(4,2,3,6,dark);cell(0,8,pack[0],.58);
+        glow(0,7,14,paint,.57)
+      }
+      c.restore()
+    }
+    for(const p of port.particles){
+      const f=p.age/p.life,k=p.size+f*11;
+      c.globalAlpha=(1-f)*.44*Math.min(1,p.force*1.55);
+      ellipse(p.x,p.y,k,k*.74,f<.3?"#fff4cf":"#b5d6e1")
+    }
+    c.globalAlpha=1;
+    // Condensate only forms where hot, wet exhaust has actually cooled.
+    for(let j=0;j<108;j++){
+      const x=(j*263+port.air.prevailing*.2+1152)%1152,y=29+(j*179+t*132)%252;
+      const a=port.air.sample(x,y);
+      if(a.rain<.018)continue;
+      c.globalAlpha=clamp(a.rain*2.7,0,.63);
+      line(x,y,x+a.wind*.052,y+4,sky)
+    }
+    c.globalAlpha=1;
+    for(let i=0;i<port.sites.length;i++){
+      const s=port.sites[i];
+      if(s.rail)continue;
+      const col=s.light>.09?sun:s.power>.4?mint:amber;
+      if(s.light>.05)glow(s.x,s.y,19,col,s.light*.95);
+      for(let j=0;j<s.pack.length;j++)r(s.x-11+j*4,s.y+13,3,2,col)
     }
   }
   function joint(x,y,n){
@@ -213,11 +368,14 @@
     }
   }
   function animateLine(i,t){
+    const engine=yard.port.machines[i];
+    t=engine.phase;
     const x=stations[i], status=lines[i], on=status==="on", wait=status==="wait";
     const col=on?mint:wait?gold:mid;
+    if(engine.heat>.28)glow(x,312,40,amber,clamp((engine.heat-.28)*.54,0,.55));
     if(i===0){
       for(let j=0;j<6;j++){
-        const h=on?11+Math.round(6*Math.sin(7*t-j*4)):6;
+        const h=on?9+Math.round(5*Math.sin(7*t-j*4)+4*engine.heat):6;
         r(x-11+4*j,310-h,3,h,on?amber:wait?oxide:steel);
         if(on)r(x-11+4*j,304,3,6,sun)
       }
@@ -249,7 +407,8 @@
     }
   }
 
-  // A small shift supervisor. Ears twitch, eyes blink and the tail follows the drone.
+  // A small shift supervisor. Local vibration startles it. Quiet periods
+  // slow the tail and let it doze. It looks toward the nearest moving body.
   const cat=[
     ".o........o.",".oo......oo.",".ooo....ooo.",".oaooooooao.",
     ".oonoooonoo.","oonnoooonnoo","okgkoooo kgko".replace(" ",""),
@@ -259,25 +418,31 @@
   ];
   const fur={o:"#f59e45",a:"#fecea2",n:"#a5482c",k:dark,g:"#c0ffb7",w:"#fff1cc",p:"#ea8470"};
   function supervisor(t){
-    const x=564, y=286+Math.round(Math.sin(t*2)*.55);
+    const port=yard.port,train=port.rail;
+    const rumble=clamp(1-Math.abs(train.x-567)/211,0,1)*train.v/53;
+    const wake=clamp(rumble+yard.heat+port.impulse,0,1);
+    const nearest=yard.lines.flatMap(l=>l.bots).reduce((a,b)=>Math.abs(b.x-576)<Math.abs(a.x-576)?b:a,train);
+    const look=clamp(Math.round((nearest.x-576)/72),-1,1);
+    const x=564,y=286+Math.round(Math.sin(t*2)*.55-1.8*wake);
+    const blink=t%6.7<.19||wake<.06&&t%18>14.5;
     let px=x+20,py=318;
     for(let j=0;j<13;j++){
-      const xx=x+22+j*1.3+Math.sin(t*1.7+j*.2)*j*.33, yy=319-15*(j/12)**2;
+      const xx=x+22+j*1.3+Math.sin(t*1.7+j*.2+wake*2)*j*.33, yy=319-(15+9*wake)*(j/12)**2;
       line(px-1,py-1,xx-1,yy-1,dark,6);line(px,py,xx,yy,j>9?fur.w:j%4===1?fur.n:fur.o,4);px=xx;py=yy
     }
     for(let pass=0;pass<2;pass++)cat.forEach((s,j)=>[...s].forEach((v,i)=>{
       if(!fur[v])return;
       const yy=j>10?287:y;
-      if(!pass)r(x+2*i-1,yy+2*j-1,4,4,dark);
-      else r(x+2*i,yy+2*j,2,2,t%6.7<.19&&j===6&&(v==="g"||v==="k")?fur.o:fur[v])
+      const px=x+2*i+(j<11?look:0),py=yy+2*j+(j<3&&wake>.68?2:0);
+      if(!pass)r(px-1,py-1,4,4,dark);
+      else r(px,py,2,2,blink&&j===6&&(v==="g"||v==="k")?fur.o:fur[v])
     }));
     r(571,308,11,2,aqua);r(575,310,3,3,sun);
   }
   function skyTraffic(t){
-    for(let j=0;j<7;j++){
-      const x=(t*8+442+j*8)%1300-46,y=145+Math.sin(j*2)*5+j*2+Math.sin(t*.7+j)*3;
-      const f=Math.sin(t*3+j*.5)*2;
-      line(x-3,y-f,x,y,steel);line(x,y,x+3,y-f,steel)
+    for(const b of yard.port.birds){
+      const {x,y}=b,f=Math.sin(t*3.7+b.phase)*2.7;
+      line(x-4,y-f,x,y,steel);line(x,y,x+4,y-f,steel)
     }
     const x=((t*23+970)%1400)-90,y=142+Math.sin(t*.7)*4+18*Math.sin(t*.23);
     for(const j of [-1,1]){
@@ -288,41 +453,59 @@
     block(x-8,y-4,17,8,oxide,gold);r(x-5,y-2,10,3,deep);r(x+2,y-2,3,2,mint);
     if(active){r(x-4,y+5,1,4,deep);r(x+4,y+5,1,4,deep);crate(x,y+19,amber)}
   }
-  const stars=Array.from({length:145},()=>[rnd()*W,8+rnd()*184,rnd()*7]);
-  const silk=cache(()=>{
-    const g=c.createLinearGradient(0,0,0,100);
-    g.addColorStop(0,"#2689dc00");g.addColorStop(.5,"#3be4ec2a");g.addColorStop(.89,"#43ffc47e");g.addColorStop(1,"#81dffd00");
-    for(let i=0;i<W;i++){
-      c.globalAlpha=.2+.48*rnd()+.27*Math.cos(i*.023);
-      r(i,0,1,100,g)
+  /* Passenger lift and orbital freight. Rails and lighting live in the far plane. */
+  function cableCars(t){
+    const step=198,y0=91;
+    for(let i=0;i<2;i++){
+      const low=y0+27*i;
+      cable(0,low,W,low-16,75);
+      for(let n=0;n<7;n++){
+        const x=n*step+(yard.port.shaft*(i?-18:18))%step-(i?0:step), v=x/W;
+        const y=low-16*v+300*v*(1-v);
+        if(x<-16||x>W+20)continue;
+        r(x-4,y-1,9,3,dark);r(x-1,y,2,13,deep);
+        block(x-12,y+11,24,15,oxide,amber);
+        r(x-10,y+14,20,7,deep);r(x-7,y+15,6,4,sun);r(x+2,y+15,6,4,gold);
+        r(x-8,y+26,16,2,deep);glow(x,y+16,12,amber,.27)
+      }
     }
-    c.globalAlpha=1
+  }
+
+  const vessel=cache(()=>{
+    c.translate(126,58);
+    // Fuselage ribs, observation bridge, gantry and outriggers.
+    for(let k=0;k<20;k++){
+      r(-94+k,-k,178-k,2,k>16?high:mid);
+      r(-86+k*2,k,178-k*4,2,k<10?steel:deep)
+    }
+    block(-46,-26,86,9,mid,sky);block(-18,-37,23,13);
+    r(-16,-35,19,5,aqua);r(-7,-50,1,13,sky);r(-8,-52,3,3,red);
+    block(-68,-17,121,13,steel,sky);windows(-63,-13,21);
+    for(let k=0;k<9;k++){block(-56+12*k,0,10,14,mid,high);r(-54+12*k,2,2,8,deep)}
+    for(let k=0;k<22;k++){
+      r(55+k*2,-18+k*.45,13,2,sky);r(56+k*2,-16+k*.45,12,3,mid)
+    }
+    block(57,-7,48,7,deep,high);r(67,-6,32,2,mint);
+    for(let y of [-22,14]){
+      block(-103,y-5,35,14,oxide,gold);block(-109,y-3,12,10,mid);
+      r(-109,y-2,3,8,aqua);r(-98,y-3,2,9,amber);
+      for(let j=0;j<4;j++)r(-91+j*4,y-2,2,6,steel)
+    }
+    block(-25,18,65,6,deep,high);stripes(-23,19,61,amber);
+    for(let x of [-79,30,85])r(x,0,4,2,red)
   });
-  function nightSky(t){
-    const n=Math.min(1,Math.max(0,.42-1.08*Math.cos(t*Math.PI/74)));
-    if(n<.001)return;
-    const dusk=c.createLinearGradient(0,0,0,88);
-    dusk.addColorStop(0,"#03153a00");dusk.addColorStop(1,"#03153a");
-    c.globalAlpha=n*.82;r(0,0,W,340,dusk);
-    c.globalCompositeOperation="lighter";
-    for(const [x,y,k] of stars){c.globalAlpha=n*(.5+.4*Math.cos(t*1.4+k));r(x,y,k>6.6?2:1,1,white)}
-    for(let x=0;x<W;x+=4){
-      const y=25+26*Math.cos(t*.32+x*.012)+16*Math.sin(x*.027-t*.27)+6*Math.sin(x*.061+t*.61);
-      c.globalAlpha=n*(.55+.38*Math.sin(x*.009+t*.41));c.drawImage(silk,x,0,4,100,x,y,4,106);
-      c.globalAlpha=n*.29;c.drawImage(silk,x,0,4,100,x,14+y*.72,4,66)
+  function freighter(t){
+    const [x,y]=lens.flight(t);
+    c.drawImage(vessel,0,0,243,111,x-126,y-58,243,111);
+    for(let dy of [-20,16]){
+      const h=25+5*Math.cos(t*13);
+      r(x-109-h,y+dy-3,h,6,aqua);r(x-108-h*.7,y+dy-1,h*.7,3,white);
+      glow(x-111,y+dy,29,aqua,.72)
     }
-    c.globalAlpha=1;c.globalCompositeOperation="source-over";
-    if(t%13<1.4){
-      const f=t%13/1.4,x=120+(Math.floor(t/13)*337)%640+f*312,y=38+105*f;
-      c.globalAlpha=n*Math.sin(f*Math.PI);
-      line(x,y,x-50,y-16,sky);r(x,y,3,2,white);glow(x,y,8,aqua,.85*n*Math.sin(f*Math.PI))
+    for(let k=0;k<3;k++){
+      const dx=x-54-k*27,dy=y+48+(k%2)*10+Math.sin(t+k)*4;
+      r(dx,dy,12,4,deep);r(dx+2,dy-2,6,3,sky);r(dx-9,dy+1,9,2,aqua);glow(dx,dy,9,mint,.45)
     }
-    for(const x of [90,301,845,1074]){
-      const X=x+120*Math.sin(t*.37+x),g=c.createLinearGradient(x,287,X,94);
-      g.addColorStop(0,"#97dfffab");g.addColorStop(1,"#c7e7ff00");
-      c.globalAlpha=.54*n;c.fillStyle=g;c.beginPath();c.moveTo(x,288);c.lineTo(X-44,88);c.lineTo(X+44,88);c.fill()
-    }
-    c.globalAlpha=1
   }
   // Airship hull shaded in bands, with suspended gondola, tail fins and two drive pods.
   const ship=cache(()=>{
@@ -355,9 +538,7 @@
     block(79,-4,9,8,mid,sky);r(86,-2,3,4,sun);
   });
   function airship(t){
-    let u=(t+13)%74;
-    if(u>42)return;
-    const x=Math.round(-126+u*34),y=Math.round(123+Math.sin(t*.52)*5+13*Math.cos(t*.21));
+    const [x,y]=lens.flight(t);
     c.drawImage(ship,0,0,207,105,x-110,y-54,207,105);
     for(const k of [-60,44]){
       const l=14+Math.sin(t*13)*5;
@@ -384,6 +565,7 @@
       for(let j=0;j<60;j++){
         const v=(s*.57+j*.091)%1,a=674+(j%2?1:-1)*v*(50+j%8*4),b=309-(6+j%21)*v+4*Math.sin(j);
         c.globalAlpha=(1-v)*Math.max(0,Math.min(1,4-s))*rise;
+
         ellipse(a,b,3+Math.round(11*v),2+Math.round(8*v),j%3?sky:"#efc7a8")
       }
       c.globalAlpha=1;
@@ -424,12 +606,21 @@
       line(dir*15,8,dir*24,18,deep,5);joint(dir*24,18,4);
       r(dir*24-5,22,11,3,dark);r(dir*24-4,22,8,1,high)
     }
-    block(-20,-20,40,36,mid,sky);
-    block(-25,-16,50,28,steel,white);
+    // Powder-coated shell, rotating joints and a hard hat in the line color.
+    const paint=col===mint?"#259e9b":col===gold?oxide:col===red?"#993648":"#477fbd";
+    block(-20,-20,40,36,paint,sky);
+    block(-25,-16,50,28,paint,white);r(-24,-14,4,23,high);
     block(-21,-12,42,21,dark,high);
-    r(-16,-18,32,4,col);r(-16,10,32,2,col);
-    r(-10,14,21,5,deep);stripes(-9,14,20,col);
-    r(-2,-28,3,8,dark);r(-4,-29,7,5,col);
+    r(-18,-10,35,3,deep);r(-20,-3,2,8,steel);r(18,-10,2,10,deep);
+    r(-18,-20,36,6,col);r(-14,-23,28,6,col);r(-9,-25,18,3,white);
+    r(-5,-24,10,8,steel);r(-2,-24,3,6,col);r(-23,-16,46,2,white);
+    for(const d of [-1,1]){
+      r(d*23-1,-8,3,11,deep);r(d*23-1,-7,3,5,gold);
+      r(d*16-3,10,7,3,high);r(d*16-1,10,3,3,sun);
+      r(d*35-9,-11,18,2,col);r(d*35-5,-13,10,2,white)
+    }
+    block(-11,13,22,6,deep,mid);stripes(-9,14,20,amber);
+    r(-2,-32,3,8,dark);r(-4,-34,7,5,col);
     const blink=t%5<.2;
     if(signal){
       r(-2,-9,5,9,col);r(-2,3,5,4,col);
@@ -444,95 +635,167 @@
     }else{
       for(const d of [-1,1]){
         const k=d*9-3+Math.round(2*Math.cos(t));
-        r(k,blink?0:-7,6,blink?2:11,col);glow(k+3,-1,12,col,.51)
+        r(k,blink?0:-6,6,blink?2:10,col);glow(k+3,-1,12,col,.51);
+        if(!blink)r(k+1,-5,3,3,white)
       }
     }
     c.restore()
   }
-  function output(job,i,t){
-    const center=jobs.length===1?576:i?898:254;
-    const col=i?"#78caff":mint, blocked=job.state==="wait";
-    if(blocked||job.state==="error"){
-      drone(center,235,blocked?gold:red,t,true,1.45);return
+  let portraits=[];
+  function paintPortraits(t){
+    if(!portraits.length)return;
+    for(const card of portraits){
+      const {kind,variation}=card.dataset;
+      const col=kind==="wait"?gold:kind==="error"?red:kind==="rest"?high:variation==="1"?"#78caff":mint;
+      c=card.getContext("2d");c.clearRect(0,0,124,112);
+      const wait=kind==="wait"||kind==="error",sleep=kind==="rest";
+      glow(61,58,51,col,.21);
+      if(sleep)r(20,100,84,4,mid);
+      drone(62,wait?76:sleep?72:55+Math.sin(t*2+Number(variation))*4,col,sleep?0:t+Number(variation),wait,1.16);
+      if(!wait&&!sleep){c.save();c.translate(62,97);c.scale(1.46,1.46);crate(0,5,col);c.restore()}
+      c=front
     }
-    if(job.state!=="on")return;
-    const u=(t*.105+i*.43)%1;
-    const p=(Math.cos(u*Math.PI*2)+1)*.5;
-    const x=center+(p-.5)*(jobs.length===1?395:234);
-    const dock=Math.pow(Math.abs(2*p-1),16);
-    const y=186+22*dock+6*Math.sin(t*2.1+i);
-    const end=236+32*dock+4*Math.sin(t*2+i),w=12+5*Math.sin(t*3);
-    const gradient=c.createLinearGradient(x,y+10,x,end+9);
-    gradient.addColorStop(0,col+"bc");gradient.addColorStop(1,col+"16");
-    c.beginPath();c.moveTo(x-6,y+16);c.lineTo(x-w,end+8);c.lineTo(x+w,end+8);c.lineTo(x+6,y+16);c.fillStyle=gradient;c.fill();
-    for(let k=0;k<5;k++){
-      const a=(t*.89+k/5)%1;
-      c.globalAlpha=1-a;r(x-6-9*a,y+18+(end-y-18)*a,12+18*a,2,col)
+  }
+  const demo=new URLSearchParams(location.search).has("demo");
+  let yard=new FoundryYard(demo),previousTime=0;
+  lens.yard=yard;
+  function advance(t){
+    if(t<previousTime){
+      yard=new FoundryYard(demo);lens.yard=yard;yard.sync(jobs);previousTime=0
+    }
+    const elapsed=t-previousTime;
+    yard.advance(preview?elapsed:Math.min(.2,elapsed),lens.location);previousTime=t
+  }
+  function platform(x,col,lit){
+    for(const d of [-1,1]){
+      block(x+d*23-2,264,5,59,steel,high);
+      line(x+d*23,285,x+d*9,266,mid,3);
+      r(x+d*23-1,262,3,4,lit?col:high)
+    }
+    block(x-29,258,58,10,mid,sky);
+    stripes(x-25,262,49,lit?col:high);
+    if(lit){r(x-18,256,36,2,col);glow(x,257,24,col,.26)}
+  }
+  function output(line,t){
+    const {job,index,bots,source,stock,energy}=line;
+    const blocked=job.state==="wait"||job.state==="error";
+    const col=blocked?(job.state==="wait"?gold:red):index?"#78caff":mint;
+    if(!bots.length)return;
+    platform(source,col,stock>0&&!blocked);
+    for(let k=0;k<stock;k++)crate(source+line.dir*(2+k*16),258,col);
+    if(energy>.05){
+      const x=index?776:376;
+      glow(x,305,61,col,energy*.8);
+      // Residual heat vents into the same moving air that acts on the load.
+      for(let j=0;j<13;j++){
+        const age=(t*1.2+j/13)%1;
+        c.globalAlpha=energy*(1-age)*.5;
+        ellipse(x+(index?31:-31)+yard.wind*age+Math.sin(t+j)*3,276-63*age,3+Math.round(age*9),3+Math.round(age*8),sky)
+      }
+      c.globalAlpha=1
+    }
+    for(const [n,b] of bots.entries()){
+      const x=b.x,y=b.y;
+      if(b.load){
+        const dx=Math.sin(b.theta)*b.rope,dy=Math.cos(b.theta)*b.rope;
+        c.save();c.translate(x,y+17);c.rotate(-b.theta);
+        for(const side of [-1,1]){
+          lineCable(side*10,0,side*7,b.rope-6,col)
+        }
+        c.translate(0,b.rope);c.scale(1.73,1.73);crate(0,5,col);c.restore();
+        glow(x+dx,y+17+dy,23,col,.29)
+      }
+      c.save();c.translate(Math.round(x),Math.round(y));c.rotate(-b.ax*.00105);
+      drone(0,0,b.mode==="queue"?gold:col,t+n+.33*index,blocked,blocked?1.26:b.load?1.04:.9);
+      c.restore()
+    }
+  }
+  function lineCable(a,b,x,y,col){
+    line(a-1,b,x-1,y,dark,3);line(a,b,x,y,col);
+    r(x-2,y-4,5,4,amber)
+  }
+  function transfer(t){
+    if(!jobs.length)return;
+    const color=yard.owner?(yard.owner.mode==="clear"?gold:mint):mid;
+    platform(576,color,!!yard.owner);
+    for(const a of yard.particles){
+      c.globalAlpha=Math.min(1,a.t*3);
+      r(a.x,a.y,2,3,a.t<.2?amber:sun)
     }
     c.globalAlpha=1;
-    c.save();c.translate(x,end);c.scale(1.8,1.8);crate(0,5,col);c.restore();
-    glow(x,end,25,col,.44);
-    if(dock>.36){
-      for(let k=0;k<14;k++){
-        const v=(t*2+k*.07)%1;
-        r(x+Math.sin(k*2.4)*v*35,end+7-26*v+40*v*v,2,3,k%2?sun:col)
-      }
-      glow(x,end+4,39,col,dock*.89)
-    }
-    for(let a=1;a<Math.min(job.count,5);a++){
-      const angle=a*2.4+t*.8;
-      drone(x+Math.cos(angle)*69,y-42+14*Math.sin(angle),col,t+a,false,.48)
-    }
-    drone(x,y,col,t+i,false,1.1)
+    if(yard.heat>.04)glow(576,266,36,gold,yard.heat*.55)
   }
   function draw(t){
-    c.clearRect(0,0,W,H);
-    nightSky(t);
-    c.globalAlpha=.45;
-    for(let i=0;i<39;i++) r(655+Math.sin(i*8+t*.52)*((i%7)*9+10),282+i%28,3+i%8,1,sun);
-    c.globalAlpha=1;c.drawImage(haze,0,0);
-    launch(t);airship(t);
-    cargo(t);jobs.forEach((s,i)=>output(s,i,t));c.drawImage(deck,0,0);
+    const fixed=!motion&&!preview;
+    advance(t);
+    lens.start(c,t,jobs,t-ignition,fixed,preview);
+    lens.plane(.40);
+    if(lens.location==="ember")cableCars(t);
+    if(lens.location==="glacier")airship(t);
+    else freighter(t);
+    lens.plane(.61);c.drawImage(haze,0,0);
+    lens.plane(.82);cargo(t);current(t);
+    lens.plane(1);transfer(t);
+    for(const line of yard.lines)output(line,t);
+    c.drawImage(deck,0,0);
     for(const [x,y] of bulbs){
       const b=Math.sin(t*2.7+x)>0;
       r(x,y,2,2,b?red:oxide);if(b)glow(x,y,6,red)
     }
     for(let i=0;i<4;i++)animateLine(i,t);
-    for(let i=0;i<stations.length-1;i++){
-      const left=stations[i]+53,right=stations[i+1]-53,n=right-left;
-      if(lines[i]!=="on"&&lines[i+1]!=="on") continue;
-      for(let j=0;j<Math.floor(n/45);j++){
-        const x=left+(t*19+j*n/Math.floor(n/45))%n;
-        if(x<545||x>607)crate(x,336,j%2?amber:aqua)
-      }
-    }
-    for(let x=0;x<W;x+=13)r(x+(active?t*19%13:0),338,6,2,mid);
+    for(const item of yard.belt)crate(item.x,336,item.line.index?sky:mint);
+    for(let x=0;x<W;x+=13)r(x+(active?yard.conveyor%13:0),338,6,2,mid);
     for(const x of [8,221,461,686,923,1136])glow(x,303,21,gold,.48);
-    skyTraffic(t);supervisor(t);
+    supervisor(t);
+    launch(t);
+    const [x,y]=lens.point(576,305);
+    pet.style.left=(100*x)+"%";pet.style.top=(100*y)+"%";
+    pet.style.transform="translate(-50%,-50%) scale("+lens.z+")";
+    lens.plane(.53);if(lens.location!=="ember")skyTraffic(t);
+    lens.plane(1);lens.weather(true);
+    const place=document.getElementById("place");
+    if(place&&place.textContent!==shortNames[lens.location])place.textContent=shortNames[lens.location];
     for(let i=0;i<46;i++){
       const k=(t*.2+i*.37)%1, x=(i*139+Math.sin(i+t)*6+12*k)%W;
       c.globalAlpha=.65*Math.sin(Math.PI*k);r(x,338-62*k,1,2,i%3?gold:sun)
     }
-    c.globalAlpha=1
+    c.globalAlpha=1;
+    paintPortraits(t)
   }
-  let frame=0, last=0, timer=0;
+  let frame=0, last=0, timer=0, preview=false;
   function loop(){
     if(document.hidden||!motion)return;
     const n=performance.now();
     time+=Math.min(.18,(n-last)/1000);last=n;draw(time);
-    timer=setTimeout(()=>frame=requestAnimationFrame(loop),active?41:104)
+    const interval=(active||time-ignition<13)?1000/24:1000/11;
+    timer=setTimeout(()=>frame=requestAnimationFrame(loop),Math.max(0,interval-8-(performance.now()-n)))
   }
   function run(){
     clearTimeout(timer);cancelAnimationFrame(frame);
     last=performance.now();draw(time);if(motion&&!document.hidden)loop()
   }
   window.mill={
-    launch(){if(time-ignition>10)ignition=time},
+    findFreight,
+    inspect(world){
+      preview=true;motion=false;clearTimeout(timer);cancelAnimationFrame(frame);
+      yard=world;lens.yard=world;jobs=world.lines.map(l=>l.job);
+      active=jobs.length;lines=["on","on","on","on"];
+      time=previousTime=world.clock;draw(time)
+    },
+    moving(){return motion},
+    yard(){return yard},
+    launch(){if(time-ignition>10){ignition=time;yard.port.impulseAt(674,259,44)}},
+    gust(){yard.port.impulseAt(576,184,100)},
     set(states,move,workers=[]){
-      jobs=workers;lines=states;active=states.filter(x=>x==="on"||x==="wait").length;
+      lens.changed(jobs,workers,time);
+      jobs=workers;yard.sync(jobs);lines=states;active=states.filter(x=>x==="on"||x==="wait").length;
       if(motion!==move){motion=move;run()}else draw(time)
     },
-    frame(t){motion=false;time=t;run()}
+    frame(t){preview=true;motion=false;time=t;run()},
+    portraits(list){portraits=Array.from(list);paintPortraits(time)},
+    render(){draw(time)}
   };
+  new ResizeObserver(()=>{resize();draw(time)}).observe(canvas);
+  lens.ready.then(()=>draw(time));
   document.addEventListener("visibilitychange",run);run();
 })();

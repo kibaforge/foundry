@@ -33,6 +33,15 @@ user.IsWindowVisible.argtypes = [W.HWND]
 user.GetWindowThreadProcessId.argtypes = [W.HWND, C.POINTER(W.DWORD)]
 user.GetClassNameW.argtypes = [W.HWND, W.LPWSTR, C.c_int]
 user.GetWindowTextW.argtypes = [W.HWND, W.LPWSTR, C.c_int]
+user.GetForegroundWindow.restype = W.HWND
+user.GetDC.argtypes = [W.HWND]
+user.GetDC.restype = W.HDC
+user.ReleaseDC.argtypes = [W.HWND, W.HDC]
+user.ClientToScreen.argtypes = [W.HWND, C.POINTER(W.POINT)]
+user.GetClientRect.argtypes = [W.HWND, C.POINTER(W.RECT)]
+gdi = C.WinDLL("gdi32")
+gdi.GetPixel.argtypes = [W.HDC, C.c_int, C.c_int]
+gdi.GetPixel.restype = W.DWORD
 user.ShowWindowAsync.argtypes = [W.HWND, C.c_int]
 user.SetForegroundWindow.argtypes = [W.HWND]
 user.IsIconic.argtypes = [W.HWND]
@@ -128,6 +137,43 @@ def app_window(pid):
     return found[0] if found else None
 
 
+def unpainted(hwnd):
+    """Test for a uniform dark client area only while our display is in front.
+    All samples are discarded on return. No screenshots or colors are logged."""
+    if user.GetForegroundWindow() != hwnd or user.IsIconic(hwnd):
+        return False
+    origin, rect = W.POINT(), W.RECT()
+    if not user.GetClientRect(hwnd, C.byref(rect)) or not user.ClientToScreen(hwnd, C.byref(origin)):
+        return False
+    if rect.right < 360 or rect.bottom < 240:
+        return False
+    dc = user.GetDC(None)
+    if not dc:
+        return False
+    try:
+        first = None
+        for x,y in ((3,4),(6,5),(4,7),(7,3),(2,6),(5,5)):
+            pixel = gdi.GetPixel(dc, origin.x+rect.right*x//10, origin.y+rect.bottom*y//10)
+            if pixel == 0xffffffff or pixel & 0xe0e0e0 or first is not None and pixel != first:
+                return False
+            first = pixel
+        return user.GetForegroundWindow() == hwnd
+    finally:
+        user.ReleaseDC(None, dc)
+
+
+def restore_paint(hwnd):
+    # An occluded Chromium window can be visible to Win32 before it paints.
+    if user.GetForegroundWindow() != hwnd or user.IsIconic(hwnd):
+        return
+    user.ShowWindowAsync(hwnd, 6)  # SW_MINIMIZE
+    time.sleep(.28)
+    user.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+    time.sleep(.14)
+    user.SetForegroundWindow(hwnd)
+    logging.info("Restored an unpainted display")
+
+
 def running_window():
     try:
         pid, hwnd = json.loads(WINDOW.read_text())
@@ -143,16 +189,20 @@ def open_display(windowed):
     if old:
         return old
     roots = [os.environ.get(k) for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
-    browser = next((Path(p)/b for b in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe")
+    browser = next((Path(p)/b for b in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")
                     for p in roots if p and (Path(p)/b).is_file()), None)
     if not browser:
         raise RuntimeError("Install Microsoft Edge or Google Chrome to open the display.")
-    args = [str(browser), "--user-data-dir=" + str(RUNTIME/"profile"), "--app=" + (ROOT/"index.html").as_uri(),
-            "--no-first-run","--no-default-browser-check","--disable-sync","--disable-extensions",
+    args = [str(browser), "--user-data-dir=" + str(RUNTIME/("display-"+browser.stem)), "--app=" + (ROOT/"index.html").as_uri(),
+            "--no-first-run","--no-default-browser-check","--disable-sync","--disable-extensions","--disable-gpu",
             "--disable-background-networking","--disable-background-mode","--disable-default-apps",
-            "--disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msStartupBoost",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-features=CalculateNativeWinOcclusion,Translate,msEdgeSidebarV2,msUndersideButton,msStartupBoost",
             "--noerrdialogs","--window-size=1280,780" if windowed else "--start-fullscreen"]
-    browser_app = subprocess.Popen(args, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = 1
+    browser_app = subprocess.Popen(args, cwd=ROOT, startupinfo=startup)
     for _ in range(120):
         handle = app_window(browser_app.pid)
         if handle:
@@ -193,6 +243,8 @@ def collect(args):
     if not args.once:
         pid, hwnd = open_display(args.windowed)
     awake = False
+    check_paint = time.monotonic() + 3
+    repairs = 0
     last_error, sample = None, None
     try:
         while args.once or owns(hwnd, pid):
@@ -202,6 +254,14 @@ def collect(args):
             day = now.date().isoformat()
             midnight = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()*1000)
             awake = bool(kernel.SetThreadExecutionState(AWAKE)) if not args.once else False
+            if not args.once and tick >= check_paint:
+                blank = unpainted(hwnd)
+                if blank and repairs < 2 and owns(hwnd, pid):
+                    restore_paint(hwnd)
+                    repairs += 1
+                if not blank:
+                    repairs = 0
+                check_paint = tick + (4 if blank else 28)
             if gitday != day:
                 gitdata = ({}, [])
             if pending and pending.done():

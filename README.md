@@ -1,78 +1,79 @@
-<div align="center">
-
-<img src="assets/mark.svg" width="52" alt="">
-
-# foundry
-
-**See your coding agents at work from across the room.**
-
-[Download for Windows](https://github.com/kibaforge/foundry/archive/refs/heads/main.zip) · [Get started](#get-started) · [Controls](#controls)
-
-</div>
-
-![Animated demo of foundry. A cargo airship passes over a working factory and a rocket lifts off when an agent finishes.](assets/harbor-shift.webp)
+![An orbital freighter approaches a working port. An airship lowers a load through the snow. A rocket clears a volcanic ridge.](assets/showcase/the-shift.webp)
 
 <div align="center">
 
-**Working agents power the line. A finished run launches a rocket.**<br>
-A parked drone under an amber beacon needs your input.
+<img src="assets/wordmark.svg" width="296" alt="foundry">
 
-<sub>Recorded in the app with fictional projects. No model calls. No dashboard server.</sub>
+**A living spaceport powered by your T3 Code projects.**
 
 </div>
 
-## Get started
+![Two crews work under the aurora. A flashing amber signal asks for input.](assets/showcase/alive.webp)
 
-On a Windows PC with **T3 Code**, **Python 3.11+** and **Edge or Chrome**, unzip the download and double-click **`start.cmd`**. Keep the folder where you want it. The launcher adds a desktop shortcut and opens the display full screen.
+<div align="center">
 
-Want a quick look first? Open [`index.html`](index.html) from the extracted folder and add `?demo` to the end of its address. Demo mode uses bundled sample data and leaves Windows power settings alone.
+Watch your agents work from across the room.
 
-## One key brings you closer
+</div>
 
-Press **D** for the control room. Pick a project to see the current step, completed steps, recent edits and run times. Press **D** again to step back.
+<table>
+<tr>
+<td width="50%"><img src="assets/showcase/lift.webp" width="100%" alt="A worker accelerates with a suspended load"><br><b>The first lift</b><br>The engines pull ahead. The load swings behind.</td>
+<td width="50%"><img src="assets/showcase/signal.webp" width="100%" alt="A parked drone sends an amber beacon up into the air"><br><b>Someone needs you</b><br>The rotors go quiet. An amber signal rises.</td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/showcase/squadron.webp" width="100%" alt="More workers take to the air in the snow"><br><b>Another pair of hands</b><br>Empty craft climb above the loaded lane.</td>
+<td width="50%"><img src="assets/showcase/ignition.webp" width="100%" alt="A rocket launches in a rolling cloud of exhaust"><br><b>Run complete</b><br>Ignition sends a pressure wave across the yard.</td>
+</tr>
+</table>
 
-![The control room at night, showing plans, activity and computer health with demo data](assets/control-room.png)
+## A late shipment arrives early
 
-## Controls
+![An orbital carrier passes in front of a vast ringed planet](assets/showcase/orbit.webp)
 
-| Key | Action |
-| --- | --- |
-| **D** | Switch between the wall and detailed views |
-| **P** | Hide names, plan text and filenames |
-| **F** | Watch the scenery without readouts |
-| **Space** | Pause or resume motion |
-| **A** · **←** **→** | Browse all projects and change pages |
-| **H** · **I** | Open activity history or check the data sources |
-| **?** · **Esc** | Show controls or dismiss an open panel |
-| **F11** · **Alt+F4** | Toggle full screen or close the display |
+<table>
+<tr>
+<td width="50%"><img src="assets/showcase/freight.webp" width="100%" alt="An airship winch lowers a blue cell onto the snowy west quay"><br><b>One berth</b><br>A ship and a train want the same patch of air.</td>
+<td width="50%"><img src="assets/showcase/crossing.webp" width="100%" alt="A rail car receives a cell and moves down the track"><br><b>One blue cell</b><br>The cargo keeps its identity through every handoff.</td>
+</tr>
+</table>
 
-When the window closes, the temporary Windows wake request ends. No power plan changes. No background service.
+A gust delayed the first landing by three seconds. At the far quay, a different courier reached the load first. The workshop got its delivery **0.7 seconds early**.
 
-<details>
-<summary><strong>What the numbers mean</strong></summary>
+[The story of container 13](docs/inside-the-port.md)
 
-- **Working** counts running T3 runs and distinct active subagents. Queued runs and open input requests are separate. **Done** counts completed runs since local midnight.
-- Each lit segment is a completed plan step. Stripes show the step in progress. A fully striped line means the agent has no step count to report. A check means the run finished.
-- The wall cycles through pairs of active projects every 14 seconds. During quiet periods it shows recent work. Select a name to inspect the individual agents.
-- The collector opens the local T3 database in read-only mode every four seconds using a short transaction. If the database is missing or incompatible, foundry shows an offline state and retries automatically. The UI marks a stalled feed after 16 seconds.
-- Scratch threads can be grouped by the paths of recently edited files. Project names come from T3 and the local Projects folder. Optional `local.json` keys `labels` and `groups` map folder names to display names. `ignore` lists local folders to skip.
-- Git is optional. Every 90 seconds foundry checks local repositories under `~/Projects`. The count covers distinct first-parent commits on the checked-out revisions today. It never fetches. Build processes are detected by executable name.
-- Activity is a recent sample. Action counts use the latest 240 items per run. Details cover up to 40 recent finished runs today, with five shown per project. A run can finish before its whole project is complete.
+## The weather has a job to do
 
-</details>
+![Snow sweeps through a mountain pass as a bright airship descends under the northern lights](assets/showcase/glacier.webp)
 
-<details>
-<summary><strong>Local data and development</strong></summary>
+<table>
+<tr>
+<td width="50%"><img src="assets/showcase/breeze.webp" width="100%" alt="Wind bends the steam and pulls at the striped streamers"><br><b>A shared atmosphere</b><br>The wind that bends the steam pulls on the cables.</td>
+<td width="50%"><img src="assets/showcase/swarm.webp" width="100%" alt="Courier craft travel between the machines"><br><b>Roads made of habit</b><br>Couriers leave fading trails. Traffic shifts when supplies run low.</td>
+</tr>
+</table>
 
-The collector reads T3's SQLite projections, Git history and Windows counters. It never requests conversation bodies, patches, command output or model completions. Project names, thread titles, plan text and file basenames may be sensitive. **P** hides them on screen. It does not remove them from the local feed.
+## A whole shift in motion
 
-The ignored `.runtime` directory holds the temporary feed, browser profile and rotating diagnostic log. Normal shutdown removes the feed. No model key, package install, cloud service or scheduled job is needed. T3's internal schema may change between versions.
+![Gondolas crossing a valley of glowing lava while machinery works on the deck below](assets/showcase/ember.webp)
 
-- `python foundry.py --windowed` opens a smaller window.
-- `python foundry.py --once` tests the local reader without requesting wakefulness. It leaves the local sample on disk.
-- `python -m unittest discover -s tests` runs isolated telemetry tests.
-- `assets/ART.md` records how the static landscape was made. The machinery, weather, flight paths and effects run in Canvas.
+<table>
+<tr>
+<td width="50%"><img src="assets/showcase/arrivals.webp" width="100%" alt="Freighter and escorts approaching the loading area"><br><b>On final approach</b><br>A heavier carrier has to start braking sooner.</td>
+<td width="50%"><img src="assets/showcase/supervisor.webp" width="100%" alt="A small ginger cat watches the machines from the center of the deck"><br><b>The shift supervisor</b><br>She feels a passing train through the deck.</td>
+</tr>
+</table>
 
-</details>
+![Live project portraits and progress on the instrument deck below the moving port, featuring fictional projects](assets/showcase/control-deck.webp)
 
-<sub>Tip · The orange shift supervisor on the center platform likes attention.</sub>
+<div align="center">
+
+**Full screen. Local data. Zero model calls.**
+
+The screen stays awake while the port is open.
+
+[Bring it to your desktop](docs/start.md) · [Inside the simulation](docs/inside-the-port.md) · [Sketchbook](docs/possibilities.md)
+
+<sub>Recorded in foundry with fictional projects.</sub>
+
+</div>

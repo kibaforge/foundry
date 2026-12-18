@@ -5,7 +5,6 @@ const paths={
   alert:"m12 2 10 18H2zM12 9v4m0 3v.3",
   hold:"M6 4h12M6 20h12M7 4v5l5 3-5 3v5m10-16v5l-5 3 5 3v5",
   offline:"M3 3l18 18M8 6q7-3 14 2M2 8l2-1m2 5q2-2 5-2m5 1 2 1m-9 4 3-1 3 1m-3 4h.1",
-  left:"M15 5l-7 7 7 7",right:"M9 5l7 7-7 7",arrow:"M5 12h14m-6-6 6 6-6 6",
   edit:"M4 16 16 4a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4M13 20h8",
   plan:"m3 6 2 2 3-4m-5 9 2 2 3-4m3-5h10M11 13h10M3 20h18",
   save:"M4 3h13l4 4v14H3V3zm3 0v7h10V3M8 21v-6h8v6",
@@ -16,27 +15,33 @@ const paths={
   ram:"M2 6h20v11H2zm4 3v4m4-4v4m4-4v4m4-4v4M5 17v2m5-2v2m4-2v2m5-2v2",
   disk:"M3 13h18v7H3zM3 13l3-9h12l3 9M6 16.5h.5m3 0h.5",
   monitor:"M3 4h18v13H3zM8 21h8m-4-4v4m-4-11 3 3 5-6",
-  tune:"M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
-  expand:"M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6",shrink:"M10 4v6H4m10-6v6h6m-6 10v-6h6M4 14h6v6",
-  eye:"M2 12Q12-4 22 12 12 28 2 12m7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
-  blind:"m3 3 18 18M7 7q-3 2-5 5 6 9 14 6m-5-12q6-2 11 6l-2 3",
   cube:"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 5l9 5",
-  layers:"m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
   loader:"M5 16V9h14v7M3 17h18v4H3zM8 9V4h8v5m-4 0v4M8 17v4m8-4v4",
   bot:"M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m7 0V3m-2 0h4M8 12v3m8-3v3M1 12v3m22-3v3",
   circle:"M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0",time:"M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m9-5v5l4 2"
 };
-const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[n]+'"/></svg>';
+const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(paths[n]||paths.circle)+'"/></svg>';
 document.querySelectorAll("[data-icon]").forEach(n=>n.innerHTML=icon(n.dataset.icon));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const params=new URLSearchParams(location.search), demo=params.has("demo");
+if(demo&&params.has("tour")){
+  const indicator=document.createElement("div");
+  indicator.className="demoLabel";indicator.textContent="DEMO";$("app").appendChild(indicator)
+}
 const pref=(k,d)=>{try{return JSON.parse(localStorage.getItem("foundry."+k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem("foundry."+k,JSON.stringify(v))}catch{}};
 const $dlg=$("drawer");
 let wallPage=0,wallNext=0,wallRows=[];
+let autoCam=demo||pref("camera",true), place=demo?"auto":pref("location","auto");
+const sites=["auto","orbit","glacier","ember"], placeNames=["Automatic","Orbital docks","Ice station","Ember range"];
+if(!sites.includes(place))place="auto";
+function configureLens(){
+  director.configure(autoCam,place);
+}
+configureLens();
 document.body.classList.toggle("wall",!params.has("detail"));
 let data=null, stale=false, quiet=!demo&&pref("private",false), move=pref("move",!matchMedia("(prefers-reduced-motion:reduce)").matches),
-    mode="overview", page=0, shift=0, panel="", pin="", flip=0, sceneFlip=0, idle=0, newFeed=null;
+    mode="overview", page=0, panel="", pin="", flip=0, idle=0, newFeed=null;
 const now=()=>demo&&data?data.generated:Date.now();
 const fmt=(t,secs=false)=>new Date(t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",...(secs?{second:"2-digit"}:{})});
 function ago(t){
@@ -83,16 +88,20 @@ function summary(w,p){
   if(!quiet&&w.changes.length)return "Edited "+w.changes[0];
   return w.provider+" · "+w.phase
 }
-function row(p){
-  const w=p.workers[0]||p.recent[0], cls=color(p), title=summary(w,p), sub=w?
-    [w.provider,number(w.actions,"action")+(w.capped?" in recent history":""),w.edits?number(w.edits,"edit"):""].filter(Boolean).join(" · "):
+function row(p,index){
+  const w=p.workers[0]||p.recent[0], cls=color(p), title=summary(w,p);
+  const chars=Array.from(title);
+  const brief=chars.length>48?chars.slice(0,46).join("").replace(/\s+\S{0,8}$/u,"")+"…":title;
+  const sub=w?[w.provider,number(w.commands,"command"),number(w.edits,"edit")].filter(Boolean).join(" · "):
     p.commits?number(p.commits,"commit")+" today":p.repos?number(p.repos,"repository"):"T3 Code";
   const age=w&&!w.end&&online()?`<span data-time="${w.start}">${duration(now()-w.start)}</span>`:ago(p.last);
   return `<button class="row ${cls}" data-project="${p.key}">
-    <span class="project"><span class="badge">${icon(["cube","layers","loader","cpu"][parseInt(p.key.slice(-2),16)%4||0])}</span>
-    <span class="ident"><b class="name">${display(p)}</b>${state(cls,status(p))}</span></span>
-    <span class="work"><span class="desc" title="${esc(title)}">${esc(title)}</span>${w&&progress(w,cls)||'<span class="sub">'+esc(sub)+'</span>'}</span>
-    <span class="age">${age}${icon("right")}</span></button>`
+    <span class="portrait"><canvas width="124" height="112" aria-hidden="true" data-variation="${index}" data-kind="${cls}"></canvas></span>
+    <span class="ident"><b class="name">${display(p)}</b>${state(cls,status(p))}</span>
+    <span class="age">${age}</span>
+    <span class="desc" title="${esc(title)}">${esc(brief)}</span>
+    <span class="progress">${w&&progress(w,cls)||'<span class="sub">'+esc(sub)+'</span>'}</span>
+    </button>`
 }
 const eventColors={commit:"wait",edit:"queue",plan:"on",done:"on",stop:"error",start:"on",command:"rest",save:"queue"};
 function activity(e){
@@ -126,8 +135,7 @@ function wallView(){
   const big=rows.map(p=>{
     const w=p.workers[0]||p.recent[0], cls=color(p), n=w?.steps.length||0;
     let bar="";
-    if(up&&p.waiting)bar='<i class="complete"></i>';
-    else if(up&&w?.end&&w.state==="completed")bar='<i class="complete"></i>';
+    if(up&&w?.end&&w.state==="completed")bar='<i class="complete"></i>';
     else if(up&&w&&!w.end&&n){
       bar=n>24?`<i class="complete" style="flex:${done(w)}"></i><i style="flex:${n-done(w)}"></i>`:
         w.steps.map(s=>'<i class="'+(/^(done|completed)$/.test(s.state)?"complete":/^(running|active|in_progress)$/.test(s.state)?"current":"")+'"></i>').join("")
@@ -144,20 +152,19 @@ function overview(){
   page=(page+n)%n;
   $("pages").hidden=n===1;$("page").textContent=(page+1)+" / "+n;
   $("projectCount").textContent=projs().length;
-  document.querySelectorAll(".tabs button").forEach(b=>{const sel=mode===b.dataset.do;b.classList.toggle("selected",sel);b.setAttribute("aria-pressed",sel)});
   replace("rows",list.slice(page*3,page*3+3).map(row).join("")||blank(data?"No projects to show":"Connecting to the local feed",data?"Open a project in T3 Code.":"Launch foundry with the desktop shortcut."));
-  const ps=projs(),count=ps.filter(p=>p.workers.length).length;
   wallView();
-  const line=Array.from({length:4},(_,i)=>ps[count>4?(i+shift)%count:i]);
-  if(document.body.classList.contains("wall")&&count){
-    const a=wallRows[wallPage*2],b=wallRows[wallPage*2+1]||a;
-    line.splice(0,4,a,a,b,b)
-  }
-  replace("stations",line.map((p,i)=>p?`<button data-project="${p.key}" class="station ${color(p)}" style="left:${[10.76,32.64,67.36,89.24][i]}%">${point}<b>${display(p)}</b>${p.workers.length&&online()?'<small>'+icon("bot")+p.workers.length+'</small>':""}</button>`:"").join(""));
-  const wall=document.body.classList.contains("wall")&&!document.body.classList.contains("scenic");
-  window.mill.set(line.map(p=>p?color(p):"rest"),move,wall&&online()?wallRows.slice(wallPage*2,wallPage*2+2).map(p=>({
-    state:color(p), count:p.running
-  })):[])
+  const wall=document.body.classList.contains("wall");
+  const shown=wallRows.slice(wallPage*2,wallPage*2+2);
+  const detail=list.slice(page*3,page*3+3);
+  const focus=wall?shown:detail.filter(p=>p.workers.length).slice(0,2);
+  const selected=focus.length?focus:detail.slice(0,2);
+  const a=selected[0],b=selected[1]||a;
+  window.mill.portraits(wall||document.body.classList.contains("scenic")?[]:document.querySelectorAll(".portrait canvas"));
+  window.mill.set([a,a,b,b].map(p=>p?color(p):"rest"),move,online()?selected.map(p=>({
+    state:color(p),count:p.running,id:p.key,step:p.workers.reduce((n,w)=>n+done(w),0),
+    work:p.workers.map(w=>[w.id,w.actions,w.edits,w.commands].join(".")).join("|")+"-"+(data.events.find(e=>e.project===p.name)?.at||0)
+  })):[]);
   document.body.classList.toggle("still",!move)
 }
 function sys(m){
@@ -183,12 +190,8 @@ function render(){
   $("live").className=online()?"on":"wait";
   $("live").innerHTML=point+(demo?"Demo":online()?"Live":stale?"Paused":"Offline");
   overview();
-  replace("stream",data.events.slice(0,5).map(activity).join("")||blank("All quiet","New runs, edits and commits appear here."));
+  replace("stream",data.events.slice(0,1).map(activity).join("")||'<span class="sub">All quiet</span>');
   replace("system",sys(data.machine));
-  $("pause").innerHTML=icon(move?"pause":"start");$("pause").setAttribute("aria-label",move?"Pause motion":"Resume motion");
-  $("pause").title=(move?"Pause":"Resume")+" animation (Space)";
-  $("privacy").innerHTML=icon(quiet?"blind":"eye");$("privacy").classList.toggle("chosen",quiet);
-  $("privacy").setAttribute("aria-pressed",quiet);
   if(panel)content();
   tick()
 }
@@ -222,31 +225,41 @@ function content(){
     }).join("")||blank(panel==="working"?"No active agents":"No open requests","This updates automatically.")
   }else if(panel==="settings"){
     title="Display";
-    html="<h2>Control room</h2>"+[["distance","Wall / detail view","D"],["private",quiet?"Show project text":"Hide project text","P"],["motion",move?"Pause animation":"Resume animation","Space"],["cinema","Toggle scenic mode","F"],["all","All projects","A"],["health","System & sources","I"],["log","Activity history","H"],["close","Return to floor","Esc"]].map(([key,label,hot])=>`<button class="pref" data-do="${key}">${label}<kbd>${hot}</kbd></button>`).join("")+
+    html="<h2>Control room</h2>"+[["distance","Wall / detail view","D"],["lens",autoCam?"Lock wide shot":"Enable camera director","C"],["world","Scenery · "+placeNames[sites.indexOf(place)],"V"],["private",quiet?"Show project text":"Hide project text","P"],["gust","Send a gust through the port","G"],["motion",move?"Pause animation":"Resume animation","Space"],["cinema","Toggle scenic mode","F"],["all","All projects","A"],["health","System & sources","I"],["log","Activity history","H"],["close","Return to floor","Esc"]].map(([key,label,hot])=>`<button class="pref" data-do="${key}">${label}<kbd>${hot}</kbd></button>`).join("")+
       '<p class="note">Select a station or project to inspect its runs. Use F11 for full screen and Alt + F4 to close the display and release its wake request.</p>'
   }else if(panel==="health"){
     title="System & sources";
+
     html=`<h2>${demo?"Demo data":online()?"Local feed connected":"Feed unavailable"}</h2>
     <p class="note">Last sample · ${fmt(data.generated,true)} · ${data.source.interval}s interval</p>
+
     ${heading("This computer")}${sys(m)}
+
     ${heading("Today")}<p class="note">Counts reset at local midnight. ${data.totals.queued} queued · ${data.totals.failed} runs failed. Runs and requests come from local T3 Code records. Progress bars count completed plan steps. Commits count first-parent history at local Git HEAD, refreshed every 90 seconds.</p>
     ${heading("Privacy")}<p class="note">No model calls or network service. Press P to hide names, plans and file titles on the display. The local feed is readable by your Windows account.</p>`
   }else{
     title=panel==="commits"?"Commits today":panel==="finished"?"Completed runs today":"Activity today";
     html=list
   }
+
   $("section").textContent=title;replace("detail",html)
 }
-function close(){panel="";pin="";$dlg.close()}
+function close(){panel="";pin="";director.inspect=null;$dlg.close()}
 function open(section,key){
   if(!data)return;
-  panel=section;pin=key;content();$("detail").scrollTop=0;
+  panel=section;pin=key;director.inspect=panel==="project"?key:null;content();$("detail").scrollTop=0;
   if(!$dlg.open)$dlg.showModal()
 }
 function act(key){
+  if(key==="lens"||key==="world"){
+    if(key==="lens"){autoCam=!autoCam;save("camera",autoCam)}
+    else{place=sites[(sites.indexOf(place)+1)%sites.length];save("location",place)}
+    configureLens();window.mill.render();if(panel)content();return
+  }
   if(key==="distance"){close();document.body.classList.remove("scenic");document.body.classList.toggle("wall");overview();return}
   if(key==="close"){close();return}
   if(key==="private"){quiet=!quiet;save("private",quiet);render();return}
+  if(key==="gust"){close();window.mill.gust();return}
   if(key==="motion"){move=!move;save("move",move);render();return}
   if(key==="cinema"){close();document.body.classList.toggle("scenic");overview();return}
   if(key==="pet"){$("purr").textContent="♥";clearTimeout(window.petTimer);window.petTimer=setTimeout(()=>$("purr").textContent="",1600);return}
@@ -264,9 +277,11 @@ document.addEventListener("click",e=>{
 });
 $dlg.addEventListener("cancel",e=>{e.preventDefault();close()});
 document.addEventListener("keydown",e=>{
+
   if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
-  if(e.key==="Escape"){if(panel){e.preventDefault();close()}else document.body.classList.remove("scenic");return}
-  const k=({" ":"motion",d:"distance",p:"private",f:"cinema",a:mode==="all"?"overview":"all",i:"health",h:"log","?":"settings",arrowright:"next",arrowleft:"prev"})[e.key.toLowerCase()];
+  if(e.key.toLowerCase()==="g"&&!panel&&move){window.mill.gust();return}
+  if(e.key==="Escape"){if(panel){e.preventDefault();close()}else if(document.body.classList.contains("scenic"))act("cinema");return}
+  const k=({" ":"motion",d:"distance",c:"lens",v:"world",p:"private",f:"cinema",a:mode==="all"?"overview":"all",i:"health",h:"log","?":"settings",arrowright:"next",arrowleft:"prev"})[e.key.toLowerCase()];
   if(k&&!(e.key===" "&&e.target.matches("button"))){e.preventDefault();act(k)}
 });
 document.addEventListener("pointermove",()=>{idle=Date.now();document.body.classList.remove("nocursor")});
@@ -279,9 +294,7 @@ function tick(){
   if(!panel&&Date.now()-idle>8000)document.body.classList.add("nocursor");
   if(panel||document.hidden||demo)return;
   if(Date.now()>wallNext&&wallRows.length>2&&document.body.classList.contains("wall")){if(wallNext)wallPage++;wallNext=Date.now()+14000;overview()}
-  if(!move)return;
-  if(Date.now()>flip&&mode==="overview"&&projectList().length>3){if(flip)page++;flip=Date.now()+14000;overview()}
-  if(Date.now()>sceneFlip&&projs().filter(p=>workers(p).length).length>4){if(sceneFlip)shift+=4;sceneFlip=Date.now()+20000;overview()}
+  if(!document.body.classList.contains("wall")&&Date.now()>flip&&mode==="overview"&&projectList().length>3){if(flip)page++;flip=Date.now()+14000;overview()}
 }
 window.foundryReceive=d=>{
   if(!d||!Array.isArray(d.projects)||!d.source)return;
