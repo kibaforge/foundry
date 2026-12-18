@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; connect-src 'none'; base-uri 'none'; object-src 'none'">
+<title>foundry · T3 Code</title>
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="foundry.css">
+</head>
+<body class="wall">
+<main id="app">
+  <section id="port" aria-label="Factory floor">
+    <canvas id="mill" aria-hidden="true"></canvas>
+    <div class="shade"></div>
+    <header>
+      <div class="brand"><img src="assets/mark.svg" alt=""><strong>foundry</strong><span>T3 CODE</span></div>
+      <div class="totals">
+        <button data-do="working"><b id="running">–</b><span><i></i>Working</span></button>
+        <button data-do="waiting"><b id="waiting">–</b><span><i></i>Need input</span></button>
+        <button data-do="finished"><b id="done">–</b><span>Runs done</span></button>
+        <button data-do="commits"><b id="commits">–</b><span>Commits</span></button>
+      </div>
+      <div class="clock"><time id="clock"></time><span id="date"></span></div>
+    </header>
+    <div id="stations"></div>
+    <button id="notice" data-do="health" hidden></button>
+    <div id="sceneTools"><button data-do="cinema" aria-label="Return to projects" data-icon="shrink"></button></div>
+    <button id="cat" aria-label="Pet the shift supervisor" data-do="pet"><span id="purr"></span></button>
+    <button id="switch" data-do="distance" title="Show project details (D)" aria-label="Show project details" data-icon="layers"></button>
+  </section>
+  <section id="wallProjects" aria-label="Current projects"></section>
+  <section id="console">
+    <section class="panel" id="projects">
+      <div class="bar">
+        <h1>Projects</h1><span id="projectCount" class="counter"></span>
+        <div class="tabs">
+          <button data-do="overview" class="selected">Overview</button>
+          <button data-do="all">All projects</button>
+        </div>
+        <div id="pages">
+          <button data-do="prev" data-icon="left" aria-label="Previous projects"></button>
+          <span id="page"></span>
+          <button data-do="next" data-icon="right" aria-label="Next projects"></button>
+        </div>
+      </div>
+      <div id="rows"></div>
+    </section>
+    <section class="panel" id="events">
+      <div class="bar"><h2>Activity</h2><span id="live"></span>
+        <button data-do="log" class="action">History <span data-icon="arrow"></span></button>
+      </div>
+      <div id="stream"></div>
+    </section>
+  </section>
+  <footer>
+    <button data-do="health" id="system"></button>
+    <div class="controls">
+      <button data-do="distance" data-icon="monitor" title="Across the room (D)" aria-label="Across the room"></button>
+      <button id="privacy" data-do="private" data-icon="eye" title="Hide project text (P)" aria-label="Privacy"></button>
+      <button id="pause" data-do="motion" data-icon="pause" title="Pause animation (Space)" aria-label="Pause motion"></button>
+      <button data-do="cinema" data-icon="expand" title="Scenic mode (F)" aria-label="Scenic mode"></button>
+      <button data-do="settings" data-icon="tune" title="Display and shortcuts (?)" aria-label="Display and shortcuts"></button>
+    </div>
+  </footer>
+</main>
+<dialog id="drawer">
+  <div class="drawerHead"><span id="section"></span><button data-do="close" data-icon="close" aria-label="Close panel"></button></div>
+  <div id="detail"></div>
+</dialog>
+<script src="factory.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

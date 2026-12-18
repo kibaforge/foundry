@@ -1,0 +1,15 @@
+/.runtime/
+/browser-profile/
+/local.json
+/standby.js
+/feed.js
+/*.log
+*.tmp
+__pycache__/
+*.py[cod]
+*.lnk
+*.sqlite*
+.env*
+/shots/
+/node_modules/
+.venv/
