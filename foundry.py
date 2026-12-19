@@ -1,5 +1,6 @@
 """Windows host. A single local process owns the window and the temporary wake request."""
 import argparse
+import hashlib
 import ctypes as C
 from ctypes import wintypes as W
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +50,9 @@ CONTINUOUS = 0x80000000
 AWAKE = CONTINUOUS | 3
 INTERVAL = 4
 WINDOW = RUNTIME / "window.json"
+DISPLAY_ID = hashlib.sha256(os.path.normcase(str(ROOT)).encode()).hexdigest()[:16]
+TITLE = "foundry \u00b7 T3 Code"
+STARTING_TITLE = f"{TITLE} \u00b7 {DISPLAY_ID}"
 
 
 class Memory(C.Structure):
@@ -114,7 +118,7 @@ def owns(hwnd, pid):
     return current.value == pid and user.IsWindow(hwnd)
 
 
-def is_display(hwnd, pid):
+def is_display(hwnd, pid, *, starting=False):
     if not owns(hwnd, pid):
         return False
     # Edge can create a transient, untitled widget before the app window.
@@ -122,15 +126,20 @@ def is_display(hwnd, pid):
     user.GetClassNameW(hwnd, name, len(name))
     title = C.create_unicode_buffer(256)
     user.GetWindowTextW(hwnd, title, len(title))
-    return name.value == "Chrome_WidgetWin_1" and title.value.startswith("foundry \u00b7 T3 Code")
+    return name.value == "Chrome_WidgetWin_1" and title.value.startswith(STARTING_TITLE if starting else TITLE)
 
 
-def app_window(pid):
+def app_window():
+    """Match this checkout's launch marker even if Chromium handed off to another PID."""
     found = []
     @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
     def visit(hwnd, _):
-        if user.IsWindowVisible(hwnd) and is_display(hwnd, pid):
-            found.append(hwnd)
+        if not user.IsWindowVisible(hwnd):
+            return True
+        owner = W.DWORD()
+        user.GetWindowThreadProcessId(hwnd, C.byref(owner))
+        if owner.value and is_display(hwnd, owner.value, starting=True):
+            found.append((owner.value, hwnd))
             return False
         return True
     user.EnumWindows(visit, 0)
@@ -185,15 +194,19 @@ def running_window():
 
 
 def open_display(windowed, software_rendering=False):
-    old = running_window()
+    old = running_window() or app_window()
     if old:
+        WINDOW.write_text(json.dumps(old))
+        if user.IsIconic(old[1]):
+            user.ShowWindowAsync(old[1], 9)
+        user.SetForegroundWindow(old[1])
         return old
     roots = [os.environ.get(k) for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
     browser = next((Path(p)/b for b in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")
                     for p in roots if p and (Path(p)/b).is_file()), None)
     if not browser:
         raise RuntimeError("Install Microsoft Edge or Google Chrome to open the display.")
-    args = [str(browser), "--user-data-dir=" + str(RUNTIME/("display-"+browser.stem)), "--app=" + (ROOT/"index.html").as_uri(),
+    args = [str(browser), "--user-data-dir=" + str(RUNTIME/("display-"+browser.stem)), "--app=" + (ROOT/"index.html").as_uri() + "?host=" + DISPLAY_ID,
             "--no-first-run","--no-default-browser-check","--disable-sync","--disable-extensions",
             "--disable-background-networking","--disable-background-mode","--disable-default-apps",
             "--disable-backgrounding-occluded-windows",
@@ -205,13 +218,14 @@ def open_display(windowed, software_rendering=False):
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = 1
     browser_app = subprocess.Popen(args, cwd=ROOT, startupinfo=startup)
-    for _ in range(120):
-        handle = app_window(browser_app.pid)
-        if handle:
-            WINDOW.write_text(json.dumps([browser_app.pid, handle]))
-            return browser_app.pid, handle
-        if browser_app.poll() is not None:
-            break
+    # The launcher can exit well before the window becomes visible after a
+    # Chrome update, a profile handoff or a fast close/reopen.
+    for _ in range(200):
+        window = app_window()
+        if window:
+            WINDOW.write_text(json.dumps(window))
+            logging.info("Display attached (launcher %s, owner %s)", browser_app.pid, window[0])
+            return window
         time.sleep(.15)
     raise RuntimeError("No dashboard window appeared. Close any leftover Foundry window and reopen.")
 
@@ -249,7 +263,7 @@ def collect(args):
     repairs = 0
     last_error, sample = None, None
     try:
-        while args.once or owns(hwnd, pid):
+        while args.once or is_display(hwnd, pid):
             tick = time.monotonic()
             now = datetime.now()
             ms = int(now.timestamp()*1000)
@@ -299,13 +313,13 @@ def collect(args):
                 print(json.dumps(dict(online=not error, projects=len(sample["projects"]), **sample["totals"])))
                 return
             stop = tick + INTERVAL
-            while time.monotonic() < stop and owns(hwnd, pid):
+            while time.monotonic() < stop and is_display(hwnd, pid):
                 time.sleep(min(.5, max(0, stop - time.monotonic())))
     finally:
         if not args.once:
             kernel.SetThreadExecutionState(CONTINUOUS)
             logging.info("Wake request released")
-            if not owns(hwnd, pid):
+            if not is_display(hwnd, pid):
                 WINDOW.unlink(missing_ok=True)
                 FEED.unlink(missing_ok=True)
         t3.close()
@@ -331,6 +345,7 @@ def main():
             user.SetForegroundWindow(old[1])
         kernel.CloseHandle(lock)
         return
+    error = None
     try:
         logging.info("Starting Foundry")
         collect(args)
@@ -338,10 +353,13 @@ def main():
         logging.exception("Startup or host failure")
         if args.once:
             raise
-        user.MessageBoxW(0, str(exc) + "\nSee .runtime\\foundry.log for details.", "Foundry", 16)
+        error = str(exc)
     finally:
         kernel.ReleaseMutex(W.HANDLE(lock))
         kernel.CloseHandle(lock)
+    # A modal error dialog must never keep subsequent shortcuts locked out.
+    if error is not None:
+        user.MessageBoxW(0, error + "\nSee .runtime\\foundry.log for details.", "Foundry", 16)
 
 
 if __name__ == "__main__":

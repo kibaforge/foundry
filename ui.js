@@ -24,6 +24,9 @@ const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(paths[n]|
 document.querySelectorAll("[data-icon]").forEach(n=>n.innerHTML=icon(n.dataset.icon));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const params=new URLSearchParams(location.search), demo=params.has("demo");
+const host=demo?"":params.get("host"), opened=Date.now(), title=document.title;
+const launchTitle=/^[a-f0-9]{16}$/.test(host||"")?title+" · "+host:"";
+if(launchTitle)document.title=launchTitle;
 if(demo&&params.has("tour")){
   const indicator=document.createElement("div");
   indicator.className="demoLabel";indicator.textContent="DEMO";$("app").appendChild(indicator)
@@ -180,6 +183,7 @@ function sys(m){
 function render(){
   if(!data){overview();return}
   stale=now()-data.generated>Math.max(16000,data.source.interval*4000);
+  if(launchTitle)document.title=stale||data.generated<opened||!data.source.awake?launchTitle:title+(online()?" · live":" · reconnecting");
   for(const key of ["running","waiting","done","commits"]){
     const ok=key==="commits"?data.source.git&&!stale:online();
     $(key).textContent=ok?data.totals[key]:"–";
